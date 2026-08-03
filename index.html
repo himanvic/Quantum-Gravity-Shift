@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Gravity Shift</title>
+    <style>
+        body { 
+            margin: 0; padding: 0; background-color: #0a0a1a; color: #00ffcc; 
+            font-family: 'Courier New', Courier, monospace; text-align: center; 
+            overflow: hidden;
+        }
+        canvas { 
+            background-color: #111; display: block; margin: 15px auto; 
+            border: 2px solid #00ffcc; box-shadow: 0 0 20px #00ffcc; 
+        }
+        #ad-banner-container { 
+            width: 320px; height: 50px; background-color: #222; 
+            margin: 10px auto; display: flex; align-items: center; justify-content: center; 
+            border: 1px dashed #00ffcc; color: #555;
+        }
+    </style>
+    
+    <!-- STEP 1: GOOGLE ADSENSE SCRIPT GOES HERE -->
+    
+</head>
+<body>
+
+    <h2 style="margin: 10px 0;">QUANTUM GRAVITY SHIFT</h2>
+    
+    <!-- STEP 2: HTML AD BANNER DIV GOES HERE -->
+    <div id="ad-banner-container">
+        <p style="margin: 0; font-size: 12px;">Ad Banner Slot</p>
+    </div>
+
+    <p style="margin: 5px 0;"><b>Click or Tap anywhere</b> to flip gravity. Survive the lasers!</p>
+    <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // Game State
+        let isGameOver = false;
+        let score = 0;
+        let frameCount = 0;
+
+        // Player (The Quantum Cube)
+        const player = { x: 100, y: 200, size: 20, velocity: 0 };
+        let gravity = 0.4; // Positive is down, negative is up
+
+        // Obstacles (Lasers)
+        let lasers = [];
+
+        // Flip Gravity on Click/Tap or Spacebar
+        function flipGravity() {
+            if (isGameOver) return;
+            gravity = -gravity;
+        }
+        window.addEventListener("mousedown", flipGravity);
+        window.addEventListener("touchstart", flipGravity);
+        window.addEventListener("keydown", (e) => { if(e.code === "Space") flipGravity(); });
+
+        function update() {
+            if (isGameOver) return;
+            frameCount++;
+
+            // Apply gravity
+            player.velocity += gravity;
+            player.y += player.velocity;
+
+            // Cap fall speed so it doesn't get impossible
+            if (player.velocity > 8) player.velocity = 8;
+            if (player.velocity < -8) player.velocity = -8;
+
+            // Check boundaries (Hit the floor or ceiling)
+            if (player.y < 0 || player.y + player.size > canvas.height) {
+                isGameOver = true;
+            }
+
+            // Generate Lasers (Every 90 frames, generate faster as score increases)
+            let spawnRate = Math.max(50, 100 - (score * 2));
+            if (frameCount % spawnRate === 0) {
+                let isTop = Math.random() > 0.5;
+                let laserHeight = Math.random() * 150 + 50;
+                lasers.push({
+                    x: canvas.width,
+                    y: isTop ? 0 : canvas.height - laserHeight,
+                    width: 30,
+                    height: laserHeight
+                });
+            }
+
+            // Move Lasers and Check Collisions
+            for (let i = 0; i < lasers.length; i++) {
+                let l = lasers[i];
+                l.x -= (4 + (score * 0.1)); // Speed increases over time
+
+                // Collision Detection
+                if (player.x < l.x + l.width &&
+                    player.x + player.size > l.x &&
+                    player.y < l.y + l.height &&
+                    player.y + player.size > l.y) {
+                    isGameOver = true;
+                }
+
+                // Score Point when passing a laser
+                if (l.x + l.width === player.x) {
+                    score++;
+                }
+            }
+
+            // Remove off-screen lasers to save memory
+            lasers = lasers.filter(l => l.x + l.width > 0);
+        }
+
+        function draw() {
+            // Background
+            ctx.fillStyle = "#111";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (isGameOver) {
+                ctx.fillStyle = "#ff0044";
+                ctx.font = "bold 40px Courier New";
+                ctx.fillText("SYSTEM FAILURE", 130, 180);
+                ctx.fillStyle = "#00ffcc";
+                ctx.font = "20px Courier New";
+                ctx.fillText("Score: " + score, 250, 220);
+                ctx.fillText("Refresh page to reboot", 170, 260);
+                return;
+            }
+
+            // Draw Player (Neon Blue Cube)
+            ctx.fillStyle = "#00ffcc";
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#00ffcc";
+            ctx.fillRect(player.x, player.y, player.size, player.size);
+            ctx.shadowBlur = 0; // Reset shadow for other elements
+
+            // Draw Lasers (Neon Red)
+            ctx.fillStyle = "#ff0044";
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#ff0044";
+            for (let l of lasers) {
+                ctx.fillRect(l.x, l.y, l.width, l.height);
+            }
+            ctx.shadowBlur = 0;
+
+            // Draw Score
+            ctx.fillStyle = "white";
+            ctx.font = "20px Courier New";
+            ctx.fillText("DATA EXTRACTED: " + score, 10, 30);
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            if (!isGameOver) requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
