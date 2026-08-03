@@ -47,7 +47,7 @@
 
         // Player (The Quantum Cube)
         const player = { x: 100, y: 200, size: 20, velocity: 0 };
-        let gravity = 0.4; // Positive is down, negative is up
+        let gravity = 0.15; // SLOWED DOWN: Was 0.4, now 0.15
 
         // Obstacles (Lasers)
         let lasers = [];
@@ -70,16 +70,16 @@
             player.y += player.velocity;
 
             // Cap fall speed so it doesn't get impossible
-            if (player.velocity > 8) player.velocity = 8;
-            if (player.velocity < -8) player.velocity = -8;
+            if (player.velocity > 4) player.velocity = 4;   // SLOWED DOWN max speed
+            if (player.velocity < -4) player.velocity = -4; // SLOWED DOWN max speed
 
             // Check boundaries (Hit the floor or ceiling)
             if (player.y < 0 || player.y + player.size > canvas.height) {
                 isGameOver = true;
             }
 
-            // Generate Lasers (Every 90 frames, generate faster as score increases)
-            let spawnRate = Math.max(50, 100 - (score * 2));
+            // Generate Lasers (Slightly slower spawn rate)
+            let spawnRate = Math.max(70, 120 - (score * 2));
             if (frameCount % spawnRate === 0) {
                 let isTop = Math.random() > 0.5;
                 let laserHeight = Math.random() * 150 + 50;
@@ -94,7 +94,7 @@
             // Move Lasers and Check Collisions
             for (let i = 0; i < lasers.length; i++) {
                 let l = lasers[i];
-                l.x -= (4 + (score * 0.1)); // Speed increases over time
+                l.x -= (2.5 + (score * 0.1)); // SLOWED DOWN laser speed from 4 to 2.5
 
                 // Collision Detection
                 if (player.x < l.x + l.width &&
