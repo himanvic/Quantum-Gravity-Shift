@@ -1,164 +1,178 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quantum Gravity Shift</title>
-    <style>
-        body { 
-            margin: 0; padding: 0; background-color: #0a0a1a; color: #00ffcc; 
-            font-family: 'Courier New', Courier, monospace; text-align: center; 
-            overflow: hidden;
-        }
-        canvas { 
-            background-color: #111; display: block; margin: 15px auto; 
-            border: 2px solid #00ffcc; box-shadow: 0 0 20px #00ffcc; 
-        }
-        #ad-banner-container { 
-            width: 320px; height: 50px; background-color: #222; 
-            margin: 10px auto; display: flex; align-items: center; justify-content: center; 
-            border: 1px dashed #00ffcc; color: #555;
-        }
-    </style>
-    
-    <!-- STEP 1: GOOGLE ADSENSE SCRIPT GOES HERE -->
-    
-</head>
-<body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#070412" />
+    <meta name="description" content="Quantum Shift — High-speed 3D gravity-flipping arcade runner powered by a C++ / WebAssembly engine." />
+    <title>QUANTUM SHIFT</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+    <script src="js/qgs_core.js" defer></script>
+    <script src="js/app.js" defer></script>
+  </head>
+  <body>
+    <main id="viewport-container">
+      <canvas id="gameCanvas" aria-label="Quantum Shift"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <div class="slowmo-tint" id="slowmoTint" aria-hidden="true"></div>
+      <div class="dash-tint" id="dashTint" aria-hidden="true"></div>
+      <div class="countdown-banner hidden" id="countdownBanner" aria-live="polite"></div>
 
-    <h2 style="margin: 10px 0;">QUANTUM GRAVITY SHIFT</h2>
-    
-    <!-- STEP 2: HTML AD BANNER DIV GOES HERE -->
-    <div id="ad-banner-container">
-        <p style="margin: 0; font-size: 12px;">Ad Banner Slot</p>
-    </div>
+      <div class="touch-zones hidden" id="touchZones" aria-hidden="true">
+        <div class="zone-left"><span>&larr; LEFT</span><span>RIGHT &rarr;</span></div>
+        <div class="zone-right"><span>FLIP GRAVITY</span></div>
+      </div>
 
-    <p style="margin: 5px 0;"><b>Click or Tap anywhere</b> to flip gravity. Survive the lasers!</p>
-    <canvas id="gameCanvas" width="600" height="400"></canvas>
+      <header class="hud-layer">
+        <div class="hud-top">
+          <div class="brand">
+            <span class="brand-mark"></span>
+            <span class="brand-title">QUANTUM SHIFT</span>
+          </div>
+          <div class="hud-stats">
+            <div class="stat-pill"><span class="stat-label" id="lblScore">SCORE</span><span class="stat-value" id="uiScore">0000</span></div>
+            <div class="stat-pill"><span class="stat-label" id="lblBest">BEST</span><span class="stat-value" id="uiHigh">0000</span></div>
+            <div class="stat-pill"><span class="stat-label" id="lblBank">BANK</span><span class="stat-value gold" id="uiBank">0</span></div>
+            <div class="stat-pill hide-mobile"><span class="stat-label" id="lblSpeed">SPEED</span><span class="stat-value" id="uiSpeed">1.0x</span></div>
+          </div>
+          <div class="hud-actions">
+            <div class="sound-control" id="soundControl">
+              <button class="icon-btn sound-toggle-btn" id="muteBtn" type="button" aria-label="Toggle Sound" aria-pressed="false" title="Toggle Sound [M]">
+                <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                <span class="sound-state-pill" id="soundStateLabel">ON</span>
+              </button>
+              <div class="sound-popover" id="soundPopover">
+                <div class="sound-pop-row"><span class="sound-pop-label">MASTER AUDIO</span><span class="sound-pop-val" id="volPercent">80%</span></div>
+                <input type="range" id="volumeSlider" class="volume-slider" min="0" max="100" value="80" aria-label="Master Volume" />
+                <div class="sound-pop-toggles">
+                  <button type="button" class="mini-toggle active" id="sfxToggleBtn">SFX: ON</button>
+                  <button type="button" class="mini-toggle active" id="synthMusicBtn">PULSE: ON</button>
+                </div>
+              </div>
+            </div>
+            <button class="icon-btn" id="optsBtn" type="button" aria-label="Hangar, History & Tuning" title="Hangar, History & Tuning">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </button>
+            <button class="icon-btn" id="pauseBtn" type="button" aria-label="Pause Game" title="Pause [P]">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+            </button>
+          </div>
+        </div>
 
-    <script>
-        const canvas = document.getElementById("gameCanvas");
-        const ctx = canvas.getContext("2d");
+        <div class="hud-sub">
+          <div class="powerup-rack" id="powerupRack">
+            <div class="powerup-badge shield hidden" id="badgeShield"><span class="pu-dot"></span><span class="pu-name">AEGIS SHIELD</span></div>
+            <div class="powerup-badge slowmo hidden" id="badgeSlowMo"><span class="pu-dot"></span><span class="pu-name">CHRONO WARP</span><div class="pu-bar"><div class="pu-fill" id="barSlowMo"></div></div></div>
+            <div class="powerup-badge magnet hidden" id="badgeMagnet"><span class="pu-dot"></span><span class="pu-name">ORB MAGNET</span><div class="pu-bar"><div class="pu-fill" id="barMagnet"></div></div></div>
+            <div class="powerup-badge dash hidden" id="badgeDash"><span class="pu-dot"></span><span class="pu-name">PHASE DASH</span><div class="pu-bar"><div class="pu-fill" id="barDash"></div></div></div>
+            <div class="powerup-badge dbl hidden" id="badgeDouble"><span class="pu-dot"></span><span class="pu-name">2X SCORE</span><div class="pu-bar"><div class="pu-fill" id="barDouble"></div></div></div>
+          </div>
+          <div class="combo-badge hidden" id="comboBadge"><span id="comboText">2x STREAK</span></div>
+        </div>
+      </header>
 
-        // Game State
-        let isGameOver = false;
-        let score = 0;
-        let frameCount = 0;
+      <div class="floating-callout" id="floatingCallout" aria-live="polite"></div>
 
-        // Player (The Quantum Cube)
-        const player = { x: 100, y: 200, size: 20, velocity: 0 };
-        let gravity = 0.15; // SLOWED DOWN: Was 0.4, now 0.15
+      <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-card">
+          <div class="modal-eyebrow" id="modalTag">GRAVITY RUNNER</div>
+          <h1 class="modal-title" id="modalTitle">QUANTUM SHIFT</h1>
+          <p class="modal-desc" id="modalDesc">Invert gravity to switch between floor and ceiling, weave across lanes, and collect power-ups to survive.</p>
+          <div class="mode-strip" id="modeStrip">
+            <button type="button" class="mode-chip active" id="modeEndlessBtn">ENDLESS</button>
+            <button type="button" class="mode-chip" id="modeDailyBtn">DAILY SEED</button>
+          </div>
+          <div class="powerup-guide" id="powerupGuide">
+            <div class="guide-chip shield"><span class="chip-gem"></span><span><strong>Shield</strong></span></div>
+            <div class="guide-chip slowmo"><span class="chip-gem"></span><span><strong>Chrono</strong></span></div>
+            <div class="guide-chip magnet"><span class="chip-gem"></span><span><strong>Magnet</strong></span></div>
+            <div class="guide-chip dash"><span class="chip-gem"></span><span><strong>Dash</strong></span></div>
+            <div class="guide-chip dbl"><span class="chip-gem"></span><span><strong>2x Score</strong></span></div>
+          </div>
+          <div class="controls-legend" id="controlsLegend">
+            <div class="legend-item"><span class="key-cap" id="flipHintKey">SPACE / TAP</span><span class="key-desc" id="flipHintDesc">Flip Gravity</span></div>
+            <div class="legend-item"><span class="key-cap" id="laneHintKey">&larr; &rarr; / SWIPE</span><span class="key-desc" id="laneHintDesc">Switch Lane</span></div>
+          </div>
+          <button class="primary-btn" id="startBtn" type="button" disabled>INITIALIZING...</button>
+        </div>
+      </div>
 
-        // Obstacles (Lasers)
-        let lasers = [];
+      <div class="modal-overlay hidden" id="optsOverlay">
+        <div class="modal-card opts-card">
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="upgrades">UPGRADES</button>
+            <button type="button" class="tab-btn" data-tab="history">HISTORY</button>
+            <button type="button" class="tab-btn" data-tab="tuning">TUNING</button>
+          </div>
 
-        // Flip Gravity on Click/Tap or Spacebar
-        function flipGravity() {
-            if (isGameOver) return;
-            gravity = -gravity;
-        }
-        window.addEventListener("mousedown", flipGravity);
-        window.addEventListener("touchstart", flipGravity);
-        window.addEventListener("keydown", (e) => { if(e.code === "Space") flipGravity(); });
+          <div class="tab-panel" id="tab-upgrades">
+            <div class="bank-banner"><span>ORB BANK</span><strong id="upgradeBankVal">0</strong></div>
+            <div class="upgrade-list">
+              <div class="upg-item">
+                <div><div class="upg-title">CHRONO DURATION <span id="lvlSlow">Lv.0/5</span></div><div class="upg-sub">+0.8s slow-mo per level</div></div>
+                <button type="button" class="buy-btn" id="buySlowBtn">40</button>
+              </div>
+              <div class="upg-item">
+                <div><div class="upg-title">MAGNET FIELD <span id="lvlMag">Lv.0/5</span></div><div class="upg-sub">+1.0s &amp; wider orb pull</div></div>
+                <button type="button" class="buy-btn" id="buyMagBtn">40</button>
+              </div>
+            </div>
+            <div class="ach-grid" id="achGrid"></div>
+          </div>
 
-        function update() {
-            if (isGameOver) return;
-            frameCount++;
+          <div class="tab-panel hidden" id="tab-history">
+            <div class="life-stats" id="lifeStats"></div>
+            <div class="history-list" id="historyList"></div>
+          </div>
 
-            // Apply gravity
-            player.velocity += gravity;
-            player.y += player.velocity;
+          <div class="tab-panel hidden" id="tab-tuning">
+            <div class="opts-list">
+              <div class="opt-row">
+                <span class="opt-label">LANGUAGE</span>
+                <div class="opt-pills" id="langPills">
+                  <button type="button" class="opt-pill active" data-lang="en">EN</button>
+                  <button type="button" class="opt-pill" data-lang="hi">HI</button>
+                  <button type="button" class="opt-pill" data-lang="es">ES</button>
+                  <button type="button" class="opt-pill" data-lang="ja">JA</button>
+                </div>
+              </div>
+              <div class="opt-row">
+                <span class="opt-label">GRAPHICS QUALITY</span>
+                <div class="opt-pills" id="tierPills">
+                  <button type="button" class="opt-pill" data-tier="0">LOW</button>
+                  <button type="button" class="opt-pill" data-tier="1">MED</button>
+                  <button type="button" class="opt-pill" data-tier="2">HIGH</button>
+                  <button type="button" class="opt-pill" data-tier="3">ULTRA</button>
+                </div>
+              </div>
+              <div class="opt-row">
+                <span class="opt-label">TOUCH LAYOUT</span>
+                <div class="opt-pills" id="touchModePills">
+                  <button type="button" class="opt-pill active" data-mode="0">SWIPE + TAP</button>
+                  <button type="button" class="opt-pill" data-mode="1">SPLIT THUMB</button>
+                </div>
+              </div>
+              <div class="opt-row">
+                <span class="opt-label">GHOST RACER</span>
+                <button type="button" class="opt-toggle active" id="ghostToggleBtn">BEST RUN GHOST: ON</button>
+              </div>
+              <div class="opt-row">
+                <span class="opt-label">CAMERA MOTION</span>
+                <button type="button" class="opt-toggle active" id="motionToggleBtn">FULL ROLL &amp; SHAKE</button>
+              </div>
+              <div class="opt-row col">
+                <div class="opt-subhead"><span class="opt-label">SWIPE DEADZONE</span><span class="opt-val" id="swipeVal">34px</span></div>
+                <input type="range" id="swipeSlider" class="volume-slider" min="20" max="70" value="34" />
+              </div>
+            </div>
+          </div>
 
-            // Cap fall speed so it doesn't get impossible
-            if (player.velocity > 4) player.velocity = 4;   // SLOWED DOWN max speed
-            if (player.velocity < -4) player.velocity = -4; // SLOWED DOWN max speed
-
-            // Check boundaries (Hit the floor or ceiling)
-            if (player.y < 0 || player.y + player.size > canvas.height) {
-                isGameOver = true;
-            }
-
-            // Generate Lasers (Slightly slower spawn rate)
-            let spawnRate = Math.max(70, 120 - (score * 2));
-            if (frameCount % spawnRate === 0) {
-                let isTop = Math.random() > 0.5;
-                let laserHeight = Math.random() * 150 + 50;
-                lasers.push({
-                    x: canvas.width,
-                    y: isTop ? 0 : canvas.height - laserHeight,
-                    width: 30,
-                    height: laserHeight
-                });
-            }
-
-            // Move Lasers and Check Collisions
-            for (let i = 0; i < lasers.length; i++) {
-                let l = lasers[i];
-                l.x -= (2.5 + (score * 0.1)); // SLOWED DOWN laser speed from 4 to 2.5
-
-                // Collision Detection
-                if (player.x < l.x + l.width &&
-                    player.x + player.size > l.x &&
-                    player.y < l.y + l.height &&
-                    player.y + player.size > l.y) {
-                    isGameOver = true;
-                }
-
-                // Score Point when passing a laser
-                if (l.x + l.width === player.x) {
-                    score++;
-                }
-            }
-
-            // Remove off-screen lasers to save memory
-            lasers = lasers.filter(l => l.x + l.width > 0);
-        }
-
-        function draw() {
-            // Background
-            ctx.fillStyle = "#111";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            if (isGameOver) {
-                ctx.fillStyle = "#ff0044";
-                ctx.font = "bold 40px Courier New";
-                ctx.fillText("SYSTEM FAILURE", 130, 180);
-                ctx.fillStyle = "#00ffcc";
-                ctx.font = "20px Courier New";
-                ctx.fillText("Score: " + score, 250, 220);
-                ctx.fillText("Refresh page to reboot", 170, 260);
-                return;
-            }
-
-            // Draw Player (Neon Blue Cube)
-            ctx.fillStyle = "#00ffcc";
-            ctx.shadowBlur = 10;
-            ctx.shadowColor = "#00ffcc";
-            ctx.fillRect(player.x, player.y, player.size, player.size);
-            ctx.shadowBlur = 0; // Reset shadow for other elements
-
-            // Draw Lasers (Neon Red)
-            ctx.fillStyle = "#ff0044";
-            ctx.shadowBlur = 10;
-            ctx.shadowColor = "#ff0044";
-            for (let l of lasers) {
-                ctx.fillRect(l.x, l.y, l.width, l.height);
-            }
-            ctx.shadowBlur = 0;
-
-            // Draw Score
-            ctx.fillStyle = "white";
-            ctx.font = "20px Courier New";
-            ctx.fillText("DATA EXTRACTED: " + score, 10, 30);
-        }
-
-        function gameLoop() {
-            update();
-            draw();
-            if (!isGameOver) requestAnimationFrame(gameLoop);
-        }
-
-        gameLoop();
-    </script>
-</body>
+          <button class="primary-btn" id="closeOptsBtn" type="button">DONE</button>
+        </div>
+      </div>
+    </main>
+  </body>
 </html>

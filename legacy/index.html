@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>QGS // Quantum Telemetry Engine</title>
+    <link rel="stylesheet" href="css/style.css" />
+
+    <!-- STEP 1: GOOGLE ADSENSE SCRIPT GOES HERE -->
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="top-bar">
+        <div class="brand">
+          <div class="status-dot" id="statusDot"></div>
+          <span class="brand-title">QUANTUM // SHIFT</span>
+          <span class="engine-badge" id="engineBadge">WASM: INIT</span>
+        </div>
+        <div class="controls-group">
+          <button class="icon-btn" id="muteBtn" type="button">AUDIO: ON</button>
+          <button class="icon-btn" id="pauseBtn" type="button">
+            PAUSE [P]
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 2: AD BANNER SLOT -->
+      <div id="ad-banner-container">
+        <span>ADVERTISEMENT UNIT // 320x50</span>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <span class="metric-label">Score</span>
+          <span class="metric-value" id="uiScore">0000</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Best Record</span>
+          <span class="metric-value" id="uiHigh">0000</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Velocity</span>
+          <span class="metric-value" id="uiSpeed">1.0x</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Frame Rate</span>
+          <span class="metric-value" id="uiFps">60 FPS</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="viewport-container">
+      <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+      <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-card">
+          <div class="modal-tag" id="modalTag">SYSTEM INITIALIZATION</div>
+          <h2 class="modal-title" id="modalTitle">Quantum Telemetry</h2>
+          <p class="modal-desc" id="modalDesc">
+            Invert gravitational polarity via <b>Left Click</b>, <b>Touch</b>,
+            or <b>Spacebar</b>. Avoid high-energy laser barriers.
+          </p>
+          <button class="primary-btn" id="startBtn" type="button">
+            ENGAGE SIMULATION
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="app-footer">
+      <span>INPUT: POINTER / TOUCH / SPACEBAR</span>
+      <span>BUILD: v2.4.0-WASM</span>
+    </footer>
+
+    <script src="js/app.js" defer></script>
+  </body>
+</html>
