@@ -1,13 +1,13 @@
-const CACHE_NAME = "quantum-shift-v4-core";
+const CACHE_NAME = "quantum-shift-v4.2-ghpages";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./css/style.css",
-  "./js/app.js",
+  "./css/style.css?v=4.2",
+  "./js/app.js?v=4.2",
   "./manifest.webmanifest"
 ];
 const OPTIONAL_ASSETS = [
-  "./js/qgs_core.js",
+  "./js/qgs_core.js?v=4.2",
   "./js/qgs_core.wasm"
 ];
 
@@ -30,16 +30,17 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return; // Never intercept CDN / Three.js requests
+
+  // Network-first for app shell so mobile Safari always gets fresh deploys
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
+    fetch(event.request).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+      }
+      return res;
+    }).catch(() => caches.match(event.request))
   );
 });

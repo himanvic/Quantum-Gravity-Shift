@@ -38,6 +38,14 @@ EMSCRIPTEN_KEEPALIVE void qgs_set_viewport_aspect(float aspect) { game.setViewpo
 EMSCRIPTEN_KEEPALIVE void qgs_record_frame_ms(float ms) { game.recordFrameTelemetry(ms); }
 EMSCRIPTEN_KEEPALIVE void qgs_clear_ghost() { game.clearGhost(); }
 EMSCRIPTEN_KEEPALIVE void qgs_load_ghost(const float* data, int count) { game.loadGhostFromPacked(data, count); }
+static float g_ghost_xfer[640 * 4];
+EMSCRIPTEN_KEEPALIVE float* qgs_ghost_xfer_ptr() { return g_ghost_xfer; }
+EMSCRIPTEN_KEEPALIVE int qgs_ghost_xfer_cap() { return 640; }
+EMSCRIPTEN_KEEPALIVE void qgs_commit_ghost(int count) {
+    if (count < 0) count = 0;
+    if (count > 640) count = 640;
+    game.loadGhostFromPacked(g_ghost_xfer, count);
+}
 
 EMSCRIPTEN_KEEPALIVE int qgs_phase() { return static_cast<int>(game.phase()); }
 EMSCRIPTEN_KEEPALIVE int qgs_alive() { return game.alive() ? 1 : 0; }

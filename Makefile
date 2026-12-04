@@ -4,8 +4,7 @@ EMFLAGS  := -std=c++20 -O3 -flto -msimd128 -Icpp
 EMLINK   := -std=c++20 -O3 -flto -msimd128 --no-entry \
             -sSTRICT -sMODULARIZE=1 -sEXPORT_NAME=createQGS \
             -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH \
-            -sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU32 \
-            --closure=1
+            -sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU32
 
 test:
 	@mkdir -p build
@@ -28,10 +27,11 @@ dist: test wasm
 	cp index.html manifest.webmanifest sw.js dist/
 	cp css/style.css dist/css/
 	cp js/app.js js/qgs_core.js js/qgs_core.wasm dist/js/
+	touch dist/.nojekyll
 
 release: dist
 	@mkdir -p dist/release
-	@tar -czf dist/release/quantum-shift-v3-web.tar.gz -C dist index.html manifest.webmanifest sw.js css js
+	@tar -czf dist/release/quantum-shift-v4.2-ghpages.tar.gz -C dist .nojekyll index.html manifest.webmanifest sw.js css js
 
 serve:
 	python3 -m http.server 8000
