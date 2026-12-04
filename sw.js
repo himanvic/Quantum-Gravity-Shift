@@ -1,4 +1,4 @@
-const CACHE_NAME = "quantum-shift-v2-core";
+const CACHE_NAME = "quantum-shift-v4-core";
 const CORE_ASSETS = [
   "./",
   "./index.html",

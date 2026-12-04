@@ -2,4 +2,3 @@ build/
 dist/
 js/qgs_core.js
 js/qgs_core.wasm
-.DS_Store

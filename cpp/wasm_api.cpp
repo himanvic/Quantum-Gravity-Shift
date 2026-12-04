@@ -47,26 +47,11 @@ EMSCRIPTEN_KEEPALIVE float qgs_speed() { return game.speed(); }
 EMSCRIPTEN_KEEPALIVE int qgs_surface() { return game.surface(); }
 EMSCRIPTEN_KEEPALIVE int qgs_orbs() { return game.orbs(); }
 EMSCRIPTEN_KEEPALIVE int qgs_combo() { return game.combo(); }
-EMSCRIPTEN_KEEPALIVE int qgs_max_combo() { return game.maxCombo(); }
 EMSCRIPTEN_KEEPALIVE int qgs_near_misses() { return game.nearMisses(); }
 EMSCRIPTEN_KEEPALIVE int qgs_shield_saves() { return game.shieldSaves(); }
 EMSCRIPTEN_KEEPALIVE int qgs_flips_count() { return game.flipsCount(); }
 EMSCRIPTEN_KEEPALIVE int qgs_rings_passed() { return game.ringsPassed(); }
-EMSCRIPTEN_KEEPALIVE int qgs_surge_count() { return game.surgeCount(); }
 EMSCRIPTEN_KEEPALIVE unsigned qgs_ach_mask() { return game.achievementMask(); }
-EMSCRIPTEN_KEEPALIVE unsigned qgs_new_ach() { return game.unlockedThisRun(); }
-EMSCRIPTEN_KEEPALIVE int qgs_has_shield() { return game.hasShield() ? 1 : 0; }
-EMSCRIPTEN_KEEPALIVE int qgs_shield_charges() { return game.shieldCharges(); }
-EMSCRIPTEN_KEEPALIVE float qgs_slow_timer() { return game.slowTimer(); }
-EMSCRIPTEN_KEEPALIVE float qgs_magnet_timer() { return game.magnetTimer(); }
-EMSCRIPTEN_KEEPALIVE float qgs_dash_timer() { return game.dashTimer(); }
-EMSCRIPTEN_KEEPALIVE float qgs_double_timer() { return game.doubleTimer(); }
-EMSCRIPTEN_KEEPALIVE float qgs_surge_meter() { return game.surgeMeter(); }
-EMSCRIPTEN_KEEPALIVE float qgs_surge_timer() { return game.surgeTimer(); }
-EMSCRIPTEN_KEEPALIVE int qgs_best_score() { return game.bestScore(); }
-EMSCRIPTEN_KEEPALIVE int qgs_is_new_best() { return game.isNewBest() ? 1 : 0; }
-EMSCRIPTEN_KEEPALIVE int qgs_recommended_tier() { return game.recommendedTier(); }
-EMSCRIPTEN_KEEPALIVE float qgs_drs_scale() { return game.dynamicResScale(); }
 EMSCRIPTEN_KEEPALIVE int qgs_score() { return game.score(); }
 
 EMSCRIPTEN_KEEPALIVE int qgs_pack_items() { return game.packItems(); }
