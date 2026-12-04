@@ -1,4 +1,4 @@
-name: Build and Deploy
+name: Build and Deploy v2
 on:
   push: { branches: [main] }
   workflow_dispatch: {}

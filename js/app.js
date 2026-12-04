@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const pad = (n) => String(Math.floor(n)).padStart(4, "0");
+  const pad = (n) => String(Math.floor(Math.max(0, n))).padStart(4, "0");
 
   const I18N = {
     en: {
@@ -9,9 +9,10 @@
       best: "BEST",
       bank: "BANK",
       speed: "SPEED",
-      desc: "Invert gravity to switch between floor and ceiling, weave across lanes, and collect power-ups to survive.",
+      desc: "Invert gravity between floor and ceiling, weave across lanes, charge Quantum Surge, and smash through obstacles.",
       flipDesc: "Flip Gravity",
       laneDesc: "Switch Lane",
+      surgeDesc: "Quantum Surge",
       play: "PLAY NOW",
       again: "PLAY AGAIN",
       resume: "RESUME",
@@ -21,9 +22,10 @@
       best: "सर्वश्रेष्ठ",
       bank: "बैंक",
       speed: "गति",
-      desc: "फ़र्श और छत के बीच गुरुत्वाकर्षण बदलें, लेन में आगे बढ़ें और पावर-अप इकट्ठा करें।",
+      desc: "फ़र्श और छत के बीच गुरुत्वाकर्षण बदलें, लेन बदलें और क्वांटम सर्ज चार्ज करें।",
       flipDesc: "ग्रैविटी बदलें",
       laneDesc: "लेन बदलें",
+      surgeDesc: "क्वांटम सर्ज",
       play: "अभी खेलें",
       again: "फिर खेलें",
       resume: "जारी रखें",
@@ -33,9 +35,10 @@
       best: "RÉCORD",
       bank: "BANCO",
       speed: "VELOC.",
-      desc: "Invierte la gravedad entre suelo y techo, cambia de carril y recoge potenciadores para sobrevivir.",
+      desc: "Invierte la gravedad entre suelo y techo, cambia de carril, carga Quantum Surge y destruye obstáculos.",
       flipDesc: "Cambiar Gravedad",
       laneDesc: "Cambiar Carril",
+      surgeDesc: "Quantum Surge",
       play: "JUGAR",
       again: "REINTENTAR",
       resume: "CONTINUAR",
@@ -45,9 +48,10 @@
       best: "ベスト",
       bank: "バンク",
       speed: "速度",
-      desc: "重力を反転して床と天井を切り替え、レーンを移動してパワーアップを集めよう。",
+      desc: "重力を反転して床と天井を切り替え、クォンタムサージを発動して障害物を突破しよう。",
       flipDesc: "重力反転",
       laneDesc: "レーン移動",
+      surgeDesc: "サージ発動",
       play: "プレイ開始",
       again: "もう一度",
       resume: "再開",
@@ -61,11 +65,14 @@
   }
 
   const BIOMES = [
-    { bg: 0x070412, line: 0xa98bff, floor: 0x201045, streak: 0xd9c8ff },
-    { bg: 0x041218, line: 0x38bdf8, floor: 0x0b2d3d, streak: 0xbae6fd },
-    { bg: 0x160908, line: 0xff8a3d, floor: 0x3b170e, streak: 0xffd7ba },
-    { bg: 0x140512, line: 0xf472b6, floor: 0x3a0c2c, streak: 0xfbcfe8 },
+    { bg: 0x070412, line: 0xa98bff, floor: 0x201045, streak: 0xd9c8ff }, // Void Violet
+    { bg: 0x041218, line: 0x38bdf8, floor: 0x0b2d3d, streak: 0xbae6fd }, // Cryo Cyan
+    { bg: 0x160908, line: 0xff8a3d, floor: 0x3b170e, streak: 0xffd7ba }, // Solar Forge
+    { bg: 0x140512, line: 0xf472b6, floor: 0x3a0c2c, streak: 0xfbcfe8 }, // Neon Magenta
+    { bg: 0x041510, line: 0x34d399, floor: 0x0a3828, streak: 0xa7f3d0 }, // Emerald Matrix
+    { bg: 0x120f04, line: 0xfacc15, floor: 0x332908, streak: 0xfef08a }, // Aurelia Prime
   ];
+
   const ACCENT = {
     player: 0x35f0c8,
     edge: 0xffffff,
@@ -75,13 +82,18 @@
     phaseActiveFill: 0x3b0d3b,
     phaseActiveEdge: 0xe879f9,
     phaseIdleEdge: 0x64748b,
+    laserFill: 0x4c0519,
+    laserEdge: 0xf43f5e,
     orb: 0xffb938,
     shield: 0x35f0c8,
     slowmo: 0x38bdf8,
     magnet: 0xd946ef,
     dash: 0xfb923c,
     dbl: 0xa3e635,
+    hyperRing: 0x00f5d4,
+    surgeCell: 0xc084fc,
   };
+
   const KIND = {
     BLOCK: 0,
     ORB: 1,
@@ -92,33 +104,56 @@
     SWEEPER: 6,
     PHASE_DASH: 7,
     DOUBLE_SCORE: 8,
+    LASER_GATE: 9,
+    HYPER_RING: 10,
+    SURGE_CELL: 11,
   };
   const PHASE = { MENU: 0, PLAYING: 1, PAUSED: 2, GAMEOVER: 3, COUNTDOWN: 4 };
+  const MODE_NAMES = ["ENDLESS", "DAILY", "HYPER", "ZEN"];
   const EV = {
-    ORB: 4,
-    DIED: 8,
-    SHIELD_PICKUP: 16,
-    SHIELD_BREAK: 32,
-    SLOWMO_PICKUP: 64,
-    MAGNET_PICKUP: 128,
-    NEAR_MISS: 256,
-    BIOME_SHIFT: 2048,
-    DASH_PICKUP: 4096,
-    DOUBLE_PICKUP: 8192,
-    ACHIEVEMENT: 16384,
+    ORB: 1 << 2,
+    DIED: 1 << 3,
+    SHIELD_PICKUP: 1 << 4,
+    SHIELD_BREAK: 1 << 5,
+    SLOWMO_PICKUP: 1 << 6,
+    MAGNET_PICKUP: 1 << 7,
+    NEAR_MISS: 1 << 8,
+    BIOME_SHIFT: 1 << 11,
+    DASH_PICKUP: 1 << 12,
+    DOUBLE_PICKUP: 1 << 13,
+    ACHIEVEMENT: 1 << 14,
+    SURGE_READY: 1 << 15,
+    SURGE_START: 1 << 16,
+    HYPER_RING: 1 << 17,
+    SURGE_PICKUP: 1 << 18,
+    SMASH: 1 << 19,
   };
   const ACHIEVEMENTS = [
     { mask: 1 << 0, label: "FIRST ORB" },
     { mask: 1 << 1, label: "10X STREAK" },
-    { mask: 1 << 2, label: "5 NEAR MISSES" },
+    { mask: 1 << 2, label: "5 NEAR MISS" },
     { mask: 1 << 3, label: "1,000 PTS" },
     { mask: 1 << 4, label: "5,000 PTS" },
     { mask: 1 << 5, label: "SHIELD SAVE" },
+    { mask: 1 << 6, label: "25X STREAK" },
+    { mask: 1 << 7, label: "15,000 PTS" },
+    { mask: 1 << 8, label: "FIRST SURGE" },
+    { mask: 1 << 9, label: "5 HYPER RINGS" },
+    { mask: 1 << 10, label: "HYPER 2,000" },
+    { mask: 1 << 11, label: "ALL 6 SECTORS" },
   ];
+
   const H = 4,
-    LEN = 120,
-    ITEM_STRIDE = 8,
-    HUD_STRIDE = 32;
+    LANE = 2,
+    SPAWN_Z = -96,
+    ITEM_STRIDE = 10,
+    HUD_STRIDE = 44,
+    FX_STRIDE = 6;
+  const isHazardKind = (k) =>
+    k === KIND.BLOCK ||
+    k === KIND.PHASE_GATE ||
+    k === KIND.SWEEPER ||
+    k === KIND.LASER_GATE;
 
   const Platform = (() => {
     const ua = navigator.userAgent || "";
@@ -126,16 +161,23 @@
       /iPad|iPhone|iPod/.test(ua) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const isMobile =
-      isIOS || /Android/.test(ua) || navigator.maxTouchPoints > 1;
+      isIOS ||
+      /Android|Mobile/i.test(ua) ||
+      (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
     const cores = navigator.hardwareConcurrency || 4,
       memGB = navigator.deviceMemory || 4;
     let initialTier = 2;
     if (cores <= 2 || memGB <= 2) initialTier = 0;
     else if (isMobile && (cores <= 4 || memGB <= 3)) initialTier = 1;
     else if (!isMobile && cores >= 8 && memGB >= 8) initialTier = 3;
+    const prefersReducedMotion = Boolean(
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
     return {
       isMobile,
       initialTier,
+      prefersReducedMotion,
       isPortrait: () => window.innerHeight > window.innerWidth,
       haptic(p) {
         try {
@@ -149,17 +191,24 @@
     const defaults = {
       bestScore: 0,
       orbBank: 0,
-      upgrades: { slow: 0, mag: 0 },
+      upgrades: { shield: 0, slow: 0, mag: 0, surge: 0 },
       achievements: 0,
       ghostEnabled: true,
       bestGhost: [],
       lang: "en",
-      lifetime: { runs: 0, orbs: 0, nearMisses: 0, flips: 0 },
+      autoDrs: true,
+      showTelemetry: false,
+      touchMode: 0,
+      lifetime: { runs: 0, orbs: 0, nearMisses: 0, flips: 0, rings: 0 },
       history: [],
     };
     let data = null;
     try {
-      const raw = JSON.parse(localStorage.getItem("qgs_save_p34") || "null");
+      const raw = JSON.parse(
+        localStorage.getItem("qgs_save_v2") ||
+          localStorage.getItem("qgs_save_p34") ||
+          "null",
+      );
       data = raw
         ? Object.assign({}, defaults, raw, {
             upgrades: Object.assign({}, defaults.upgrades, raw.upgrades || {}),
@@ -169,33 +218,13 @@
               ? raw.bestGhost.slice(0, 600)
               : [],
           })
-        : {
-            bestScore: 0,
-            orbBank: 0,
-            upgrades: { slow: 0, mag: 0 },
-            achievements: 0,
-            ghostEnabled: true,
-            bestGhost: [],
-            lang: "en",
-            lifetime: { runs: 0, orbs: 0, nearMisses: 0, flips: 0 },
-            history: [],
-          };
+        : JSON.parse(JSON.stringify(defaults));
     } catch (_) {
-      data = {
-        bestScore: 0,
-        orbBank: 0,
-        upgrades: { slow: 0, mag: 0 },
-        achievements: 0,
-        ghostEnabled: true,
-        bestGhost: [],
-        lang: "en",
-        lifetime: { runs: 0, orbs: 0, nearMisses: 0, flips: 0 },
-        history: [],
-      };
+      data = JSON.parse(JSON.stringify(defaults));
     }
     function persist() {
       try {
-        localStorage.setItem("qgs_save_p34", JSON.stringify(data));
+        localStorage.setItem("qgs_save_v2", JSON.stringify(data));
       } catch (_) {}
     }
     return {
@@ -206,6 +235,7 @@
         orbs,
         nearMisses,
         flips,
+        rings,
         mode,
         ghostRecording,
         achMask,
@@ -214,6 +244,7 @@
         data.lifetime.orbs += orbs;
         data.lifetime.nearMisses += nearMisses;
         data.lifetime.flips += flips;
+        data.lifetime.rings += rings;
         data.orbBank += orbs;
         data.achievements |= achMask;
         const isRecord = score > data.bestScore;
@@ -277,18 +308,17 @@
     init() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          this.ctx = new AudioCtx();
-          this.masterGain = this.ctx.createGain();
-          this.masterGain.connect(this.ctx.destination);
-          this.applyGain();
-        }
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.connect(this.ctx.destination);
+        this.applyGain();
       }
       if (this.ctx && this.ctx.state === "suspended")
         this.ctx.resume().catch(() => {});
     }
     applyGain() {
-      if (this.masterGain && this.ctx)
+      if (this.masterGain)
         this.masterGain.gain.setTargetAtTime(
           this.muted ? 0 : this.volume,
           this.ctx.currentTime,
@@ -306,278 +336,329 @@
       this.applyGain();
       this.savePrefs();
     }
-    tone(f0, f1, dur, type = "sine", vol = 0.08, delay = 0, pan = 0) {
-      if (this.muted || !this.sfxEnabled || !this.ctx || !this.masterGain)
-        return;
-      const t = this.ctx.currentTime + delay,
-        o = this.ctx.createOscillator(),
+    tone(freq, endFreq, dur, type = "sine", vol = 0.16, pan = 0) {
+      if (!this.ctx || !this.sfxEnabled || this.muted) return;
+      const t = this.ctx.currentTime,
+        osc = this.ctx.createOscillator(),
         g = this.ctx.createGain();
-      o.type = type;
-      o.frequency.setValueAtTime(f0, t);
-      o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      if (endFreq !== freq)
+        osc.frequency.exponentialRampToValueAtTime(
+          Math.max(20, endFreq),
+          t + dur,
+        );
       g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
       if (this.ctx.createStereoPanner) {
         const p = this.ctx.createStereoPanner();
         p.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), t);
-        o.connect(g);
         g.connect(p);
         p.connect(this.masterGain);
-      } else {
-        o.connect(g);
-        g.connect(this.masterGain);
-      }
-      o.start(t);
-      o.stop(t + dur);
+      } else g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
     }
-    flip(up, pan = 0) {
+    flip(toCeil, pan = 0) {
       this.tone(
-        up ? 240 : 540,
-        up ? 560 : 230,
-        0.085,
+        toCeil ? 260 : 520,
+        toCeil ? 560 : 240,
+        0.11,
         "triangle",
-        0.09,
-        0,
+        0.14,
         pan,
       );
     }
     lane(pan = 0) {
-      this.tone(390, 480, 0.045, "triangle", 0.06, 0, pan);
+      this.tone(360, 440, 0.06, "sine", 0.09, pan);
     }
-    orb(combo = 1, pan = 0) {
-      const pitch = Math.min(1.45, 1 + (combo - 1) * 0.04);
-      this.tone(587 * pitch, 880 * pitch, 0.11, "sine", 0.08, 0, pan);
-    }
-    powerup(type) {
-      if (type === "shield") {
-        this.tone(440, 660, 0.1, "triangle", 0.09, 0);
-        this.tone(660, 880, 0.16, "sine", 0.09, 0.08);
-      } else if (type === "slowmo") {
-        this.tone(720, 280, 0.24, "sine", 0.1, 0);
-      } else {
-        this.tone(360, 720, 0.14, "sawtooth", 0.06, 0);
-        this.tone(540, 960, 0.14, "sine", 0.08, 0.07);
-      }
-    }
-    shieldBreak() {
-      this.tone(320, 110, 0.22, "sawtooth", 0.12);
-      this.tone(520, 180, 0.18, "triangle", 0.1, 0.04);
+    orb(combo, pan = 0) {
+      const f = 520 + Math.min(14, combo) * 42;
+      this.tone(f, f * 1.45, 0.13, "sine", 0.15, pan);
     }
     nearMiss(pan = 0) {
-      this.tone(760, 1040, 0.07, "sine", 0.055, 0, pan);
+      this.tone(740, 1080, 0.09, "triangle", 0.12, pan);
+    }
+    ringPass(pan = 0) {
+      this.tone(440, 880, 0.18, "triangle", 0.16, pan);
+      this.tone(660, 1320, 0.22, "sine", 0.11, pan);
+    }
+    surgeStart() {
+      this.tone(110, 48, 0.42, "sawtooth", 0.22, 0);
+      this.tone(330, 990, 0.36, "triangle", 0.18, 0);
+    }
+    powerup(kind) {
+      const f =
+        kind === "slowmo"
+          ? 320
+          : kind === "magnet"
+            ? 480
+            : kind === "surge"
+              ? 560
+              : 420;
+      this.tone(f, f * 1.7, 0.18, "triangle", 0.16, 0);
+    }
+    shieldBreak() {
+      this.tone(240, 75, 0.22, "sawtooth", 0.19, 0);
     }
     crash() {
-      this.tone(160, 38, 0.42, "sawtooth", 0.15);
+      this.tone(160, 38, 0.45, "sawtooth", 0.25, 0);
+      this.tone(95, 30, 0.5, "square", 0.14, 0);
     }
-    tickPulse(dt, active, slowMo) {
-      if (
-        !active ||
-        this.muted ||
-        !this.pulseEnabled ||
-        !this.ctx ||
-        !this.masterGain
-      )
-        return;
-      const interval = slowMo ? 0.34 : 0.22;
-      this.pulseTimer += dt;
-      if (this.pulseTimer >= interval) {
-        this.pulseTimer -= interval;
-        const notes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
-        const freq = notes[this.pulseStep % notes.length] * (slowMo ? 0.75 : 1);
-        this.pulseStep++;
-        const t = this.ctx.currentTime,
-          o = this.ctx.createOscillator(),
-          g = this.ctx.createGain();
-        o.type = "triangle";
-        o.frequency.setValueAtTime(freq, t);
-        g.gain.setValueAtTime(0.032, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-        o.connect(g);
-        g.connect(this.masterGain);
-        o.start(t);
-        o.stop(t + 0.14);
+    tickPulse(dt, playing, slowMo, surge) {
+      if (!this.ctx || !this.pulseEnabled || this.muted || !playing) return;
+      this.pulseTimer -= dt;
+      const stepTime = slowMo ? 0.34 : surge ? 0.14 : 0.2;
+      if (this.pulseTimer <= 0) {
+        this.pulseTimer = stepTime;
+        const notes = surge ? [110, 165, 220, 165] : [82.4, 98, 110, 98];
+        const f = notes[this.pulseStep++ % notes.length];
+        this.tone(f, f * 0.96, 0.09, "triangle", surge ? 0.08 : 0.05, 0);
       }
     }
   }
-  const sfx = new SoundEffects();
 
-  class NativeFallbackEngine {
+  // Full v2.0 JS Fallback Core (100% parity with C++20 game_core.cpp)
+  class JsFallbackCore {
     constructor() {
       this.items = [];
+      this.packed = new Float32Array(256 * ITEM_STRIDE);
       this.hud = new Float32Array(HUD_STRIDE);
-      this.packed = [];
+      this.fx = new Float32Array(64 * FX_STRIDE);
+      this.fxCount = 0;
       this.ghostSamples = [];
-      this.bestScore = 0;
+      this.phase = PHASE.MENU;
+      this.mode = 0;
       this.shieldLvl = 0;
       this.slowLvl = 0;
       this.magLvl = 0;
-      this.recommendedTier = Platform.initialTier;
-      this.swipeThreshold = 34;
+      this.surgeLvl = 0;
+      this.bestScore = 0;
       this.reducedMotion = false;
-      this.portrait = Platform.isPortrait();
+      this.viewportAspect = 16 / 9;
+      this.recommendedTier = 2;
+      this.autoQuality = true;
+      this.dynamicResScale = 1.0;
+      this.avgFrameMs = 16.6;
+      this.perfGood = 0;
+      this.perfBad = 0;
       this.reset(1);
     }
-    rand() {
-      this.seed = (this.seed + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(this.seed ^ (this.seed >>> 15), 1 | this.seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    mulberry32(a) {
+      return () => {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    maxShieldCharges() {
+      return this.shieldLvl >= 4 ? 3 : this.shieldLvl >= 2 ? 2 : 1;
+    }
+    computeBaseFov() {
+      const c = Math.max(0.45, Math.min(2.4, this.viewportAspect));
+      return c < 1 ? 86 - (c - 0.45) * 14.5 : 75.5 - (c - 1) * 6.5;
     }
     reset(seed) {
-      this.seed = seed >>> 0 || 1;
+      this.rng = this.mulberry32(seed >>> 0);
       this.items = [];
-      this.t = this.dist = this.spawnTimer = this.px = 0;
+      this.fxCount = 0;
+      this.t = 0;
+      this.dist = 0;
+      this.spawnTimer = 0;
+      this.px = 0;
       this.py = 0.4;
-      this.speed = this.effSpeed = 14.5;
+      const baseSpd = this.mode === 2 ? 18.8 : this.mode === 3 ? 12.8 : 14.5;
+      this.speed = this.effSpeed = baseSpd;
       this.slowTimer =
         this.magnetTimer =
         this.dashTimer =
         this.doubleTimer =
         this.comboTimer =
-        this.countdownTimer =
+          0;
+      this.surgeMeter =
+        this.surgeTimer =
+        this.invulnTimer =
+        this.zenShieldRegen =
+          0;
+      this.countdownTimer =
         this.hitstopTimer =
         this.shake =
         this.flipSquash =
         this.tunnelScroll =
-        this.camRoll =
-        this.camRollVel =
-        this.camBank =
           0;
-      this.camFov = this.portrait ? 82 : 72;
-      this.biomeIndex =
-        this.biomeBlend =
-        this.lastMilestone =
-        this.bufferedAction =
-        this.bufferTimer =
-        this.orbs =
+      this.camRoll = this.camRollVel = this.camBank = 0;
+      this.camFov = this.computeBaseFov();
+      this.biomeIndex = 0;
+      this.biomeBlend = 0;
+      this.lastMilestone = 0;
+      this.sectorsMask = 1;
+      this.bufAct = 0;
+      this.bufTimer = 0;
+      this.orbs =
         this.bonusScore =
         this.combo =
+        this.maxCombo =
         this.nearMisses =
         this.shieldSaves =
         this.flipsCount =
+        this.ringsPassed =
+        this.surgeCount =
           0;
-      this.achMask = SaveStore.get().achievements;
-      this.newlyUnlocked = 0;
+      this.achMask = 0;
       this.nextId = 1;
       this.lane = this.safeLane = 1;
       this.surface = this.safeSurface = 0;
       this.alive = true;
-      this.hasShield = this.isNewBest = false;
+      this.isNewBest = false;
+      this.surgeWasReady = false;
+      this.shieldCharges = this.mode === 3 || this.shieldLvl >= 1 ? 1 : 0;
       this.ghostCursor = 0;
       this.ghostX = 0;
       this.ghostY = 0.4;
       this.ghostRoll = 0;
       this.ghostActive = this.ghostSamples.length > 0;
-      this.spawnRow(-45.0);
+      this.spawnRow(-48);
       this.packHud();
     }
     startRun(seed, withCountdown) {
-      const b = this.bestScore,
-        sh = this.shieldLvl,
-        sl = this.slowLvl,
-        mg = this.magLvl;
       this.reset(seed);
-      this.bestScore = b;
-      this.shieldLvl = sh;
-      this.slowLvl = sl;
-      this.magLvl = mg;
       if (withCountdown) {
         this.phase = PHASE.COUNTDOWN;
         this.countdownTimer = 1.35;
-      } else {
-        this.phase = PHASE.PLAYING;
-      }
+      } else this.phase = PHASE.PLAYING;
       this.packHud();
     }
     pause() {
-      if (this.phase === PHASE.PLAYING || this.phase === PHASE.COUNTDOWN)
+      if (this.phase === PHASE.PLAYING || this.phase === PHASE.COUNTDOWN) {
         this.phase = PHASE.PAUSED;
-      this.packHud();
+        this.packHud();
+      }
     }
     resume() {
-      if (this.phase === PHASE.PAUSED) this.phase = PHASE.PLAYING;
-      this.packHud();
+      if (this.phase === PHASE.PAUSED) {
+        this.phase = PHASE.PLAYING;
+        this.packHud();
+      }
     }
     enterMenu() {
       this.phase = PHASE.MENU;
       this.packHud();
     }
+    score() {
+      let mult = this.doubleTimer > 0 ? 2 : 1;
+      if (this.surgeTimer > 0) mult *= 1.5;
+      if (this.mode === 2) mult *= 1.5;
+      return Math.floor(this.dist * 0.5 * mult) + this.bonusScore;
+    }
+    flowSpeed() {
+      return this.phase === PHASE.PLAYING || this.phase === PHASE.COUNTDOWN
+        ? this.effSpeed
+        : this.phase === PHASE.MENU
+          ? 10.5
+          : this.phase === PHASE.GAMEOVER
+            ? this.effSpeed * 0.15
+            : 0;
+    }
+    setBestScore(b) {
+      this.bestScore = Math.max(0, b | 0);
+    }
+    setUpgrades(sh, sl, mg, su) {
+      this.shieldLvl = Math.max(0, Math.min(5, sh | 0));
+      this.slowLvl = Math.max(0, Math.min(5, sl | 0));
+      this.magLvl = Math.max(0, Math.min(5, mg | 0));
+      this.surgeLvl = Math.max(0, Math.min(5, su | 0));
+    }
+    setGameMode(m) {
+      this.mode = Math.max(0, Math.min(3, m | 0));
+    }
+    setQualityTier(t) {
+      this.recommendedTier = Math.max(0, Math.min(3, t | 0));
+    }
+    setAutoQuality(e) {
+      this.autoQuality = Boolean(e);
+      if (!this.autoQuality) this.dynamicResScale = 1.0;
+    }
+    setReducedMotion(e) {
+      this.reducedMotion = Boolean(e);
+      if (this.reducedMotion) {
+        this.shake = 0;
+        this.camBank = 0;
+        this.camRollVel = 0;
+        this.camRoll = this.surface ? Math.PI : 0;
+      }
+    }
+    setViewportAspect(a) {
+      if (a > 0.2 && a < 5) this.viewportAspect = a;
+    }
+    recordFrameTelemetry(ms) {
+      if (ms <= 0 || ms > 250) return;
+      this.avgFrameMs += (ms - this.avgFrameMs) * 0.08;
+      if (!this.autoQuality) return;
+      if (this.avgFrameMs > 19.8) {
+        this.perfBad++;
+        this.perfGood = 0;
+        if (this.perfBad >= 24) {
+          this.perfBad = 0;
+          if (this.dynamicResScale > 0.68)
+            this.dynamicResScale = Math.max(0.65, this.dynamicResScale - 0.1);
+          else if (this.recommendedTier > 0) {
+            this.recommendedTier--;
+            this.dynamicResScale = 0.9;
+          }
+          this.avgFrameMs = 16.6;
+        }
+      } else if (this.avgFrameMs < 12.5) {
+        this.perfGood++;
+        this.perfBad = 0;
+        if (this.perfGood >= 90) {
+          this.perfGood = 0;
+          if (this.dynamicResScale < 0.99)
+            this.dynamicResScale = Math.min(1.0, this.dynamicResScale + 0.05);
+          else if (this.recommendedTier < 2) this.recommendedTier++;
+          this.avgFrameMs = 15.5;
+        }
+      }
+    }
     clearGhost() {
       this.ghostSamples = [];
       this.ghostActive = false;
     }
-    loadGhostFromPacked(arr) {
+    loadGhostFromPacked(flat) {
       this.ghostSamples = [];
-      for (let i = 0; i + 3 < arr.length; i += 4)
+      for (let i = 0; i + 3 < flat.length; i += 4)
         this.ghostSamples.push({
-          t: arr[i],
-          x: arr[i + 1],
-          y: arr[i + 2],
-          roll: arr[i + 3],
+          t: flat[i],
+          x: flat[i + 1],
+          y: flat[i + 2],
+          roll: flat[i + 3],
         });
       this.ghostCursor = 0;
       this.ghostActive = this.ghostSamples.length > 0;
     }
-    queueFlip() {
-      if (
-        !this.alive ||
-        (this.phase !== PHASE.PLAYING && this.phase !== PHASE.COUNTDOWN)
-      )
-        return;
-      if (this.phase === PHASE.PLAYING && this.bufferTimer <= 0 && this.flip())
-        return;
-      this.bufferedAction = 1;
-      this.bufferTimer = 0.15;
+    pushFx(type, x, y, z, colorHint, intensity = 1) {
+      if (this.fxCount >= 64) return;
+      const o = this.fxCount++ * FX_STRIDE;
+      this.fx[o] = type;
+      this.fx[o + 1] = x;
+      this.fx[o + 2] = y;
+      this.fx[o + 3] = z;
+      this.fx[o + 4] = colorHint;
+      this.fx[o + 5] = intensity;
     }
-    queueMove(dir) {
-      if (
-        !this.alive ||
-        (this.phase !== PHASE.PLAYING && this.phase !== PHASE.COUNTDOWN)
-      )
-        return;
-      if (
-        this.phase === PHASE.PLAYING &&
-        this.bufferTimer <= 0 &&
-        this.move(dir)
-      )
-        return;
-      this.bufferedAction = dir < 0 ? 2 : 3;
-      this.bufferTimer = 0.15;
-    }
-    queueSetSurface(s) {
-      if (
-        !this.alive ||
-        (this.phase !== PHASE.PLAYING && this.phase !== PHASE.COUNTDOWN)
-      )
-        return;
-      const target = s ? 1 : 0;
-      if (
-        this.phase === PHASE.PLAYING &&
-        this.bufferTimer <= 0 &&
-        this.setSurface(target)
-      )
-        return;
-      this.bufferedAction = target ? 5 : 4;
-      this.bufferTimer = 0.15;
-    }
-    applyAction(act) {
-      if (act === 1) this.flip();
-      else if (act === 2) this.move(-1);
-      else if (act === 3) this.move(1);
-      else if (act === 4) this.setSurface(0);
-      else if (act === 5) this.setSurface(1);
-    }
-    consumeBuffer() {
-      if (this.bufferTimer > 0 && this.bufferedAction) {
-        const a = this.bufferedAction;
-        this.bufferedAction = 0;
-        this.bufferTimer = 0;
-        if (this.phase === PHASE.PLAYING) this.applyAction(a);
-        else {
-          this.bufferedAction = a;
-          this.bufferTimer = 0.15;
-        }
+    addSurgeCharge(amt) {
+      if (this.surgeTimer > 0) return 0;
+      this.surgeMeter = Math.min(
+        1,
+        this.surgeMeter + amt * (1 + this.surgeLvl * 0.12),
+      );
+      if (this.surgeMeter >= 1 && !this.surgeWasReady) {
+        this.surgeWasReady = true;
+        return EV.SURGE_READY;
       }
+      return 0;
     }
     flip() {
       if (!this.alive || this.phase !== PHASE.PLAYING) return false;
@@ -587,16 +668,204 @@
       return true;
     }
     setSurface(s) {
-      const target = s ? 1 : 0;
-      return target !== this.surface && this.flip();
+      const t = s ? 1 : 0;
+      return t !== this.surface && this.flip();
     }
-    move(dir) {
+    move(d) {
       if (!this.alive || this.phase !== PHASE.PLAYING) return false;
-      const next = Math.max(0, Math.min(2, this.lane + dir));
-      if (next === this.lane) return false;
-      this.lane = next;
+      const n = Math.max(0, Math.min(2, this.lane + d));
+      if (n === this.lane) return false;
+      this.lane = n;
       this.flipSquash = this.reducedMotion ? 0 : 0.55;
       return true;
+    }
+    activateSurge() {
+      if (
+        !this.alive ||
+        this.phase !== PHASE.PLAYING ||
+        this.surgeTimer > 0 ||
+        this.surgeMeter < 1
+      )
+        return false;
+      this.surgeMeter = 0;
+      this.surgeWasReady = false;
+      this.surgeTimer = 4.0 + this.surgeLvl * 0.6;
+      this.surgeCount++;
+      this.bonusScore += 200;
+      this.shake = this.reducedMotion ? 0 : 0.75;
+      this.pushFx(2, this.px, this.py, 0, 5, 1.4);
+      return true;
+    }
+    queueFlip() {
+      if (this.phase === PHASE.PLAYING && this.bufTimer <= 0 && this.flip())
+        return;
+      this.bufAct = 1;
+      this.bufTimer = 0.15;
+    }
+    queueMove(d) {
+      if (this.phase === PHASE.PLAYING && this.bufTimer <= 0 && this.move(d))
+        return;
+      this.bufAct = d < 0 ? 2 : 3;
+      this.bufTimer = 0.15;
+    }
+    queueSetSurface(s) {
+      const t = s ? 1 : 0;
+      if (
+        this.phase === PHASE.PLAYING &&
+        this.bufTimer <= 0 &&
+        this.setSurface(t)
+      )
+        return;
+      this.bufAct = t ? 5 : 4;
+      this.bufTimer = 0.15;
+    }
+    queueSurge() {
+      if (this.phase === PHASE.PLAYING && this.activateSurge()) return;
+      this.bufAct = 6;
+      this.bufTimer = 0.15;
+    }
+    consumeBuffered() {
+      if (this.bufTimer > 0 && this.bufAct) {
+        const a = this.bufAct;
+        this.bufAct = 0;
+        this.bufTimer = 0;
+        if (this.phase === PHASE.PLAYING) {
+          if (a === 1) this.flip();
+          else if (a === 2) this.move(-1);
+          else if (a === 3) this.move(1);
+          else if (a === 4) this.setSurface(0);
+          else if (a === 5) this.setSurface(1);
+          else if (a === 6) this.activateSurge();
+        } else {
+          this.bufAct = a;
+          this.bufTimer = 0.15;
+        }
+      }
+    }
+    spawnRow(z) {
+      const opts = [
+        [this.safeLane, 1 - this.safeSurface],
+        [this.safeLane, this.safeSurface],
+      ];
+      if (this.safeLane > 0) opts.push([this.safeLane - 1, this.safeSurface]);
+      if (this.safeLane < 2) opts.push([this.safeLane + 1, this.safeSurface]);
+      const safe = opts[Math.floor(this.rng() * opts.length)];
+      this.safeLane = safe[0];
+      this.safeSurface = safe[1];
+      const cells = [];
+      for (let l = 0; l < 3; l++)
+        for (let s = 0; s < 2; s++)
+          if (l !== this.safeLane || s !== this.safeSurface) cells.push([l, s]);
+      for (let i = cells.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng() * (i + 1));
+        const tmp = cells[i];
+        cells[i] = cells[j];
+        cells[j] = tmp;
+      }
+      const maxB = this.mode === 3 ? 3 : 4,
+        blocks = Math.min(maxB, 2 + Math.floor(this.t / 15));
+      for (let i = 0; i < blocks; i++) {
+        const y = cells[i][1] ? H - 0.8 : 0.8,
+          bx = (cells[i][0] - 1) * LANE,
+          r = this.rng();
+        let k = KIND.BLOCK;
+        if (this.t > 12 && i === 0 && r < 0.24) k = KIND.SWEEPER;
+        else if (this.t > 8 && i === blocks - 1 && r < 0.28)
+          k = KIND.PHASE_GATE;
+        else if (this.t > 15 && i === 1 && r < 0.22) k = KIND.LASER_GATE;
+        this.items.push({
+          id: this.nextId++,
+          kind: k,
+          x: bx,
+          y,
+          z,
+          baseX: bx,
+          rotY: 0,
+          scale: 0.1,
+          spawnAge: 0,
+          sweepPhase: this.rng() * 6.283,
+          aux: 0,
+          surface: cells[i][1],
+          active: true,
+          dead: false,
+          grazed: false,
+        });
+      }
+      const roll = this.rng(),
+        py = this.safeSurface ? H - 0.7 : 0.7,
+        px = (this.safeLane - 1) * LANE;
+      if (roll < 0.44)
+        this.items.push({
+          id: this.nextId++,
+          kind: KIND.ORB,
+          x: px,
+          y: py,
+          z,
+          baseX: px,
+          rotY: 0,
+          scale: 0.1,
+          spawnAge: 0,
+          sweepPhase: 0,
+          aux: 0,
+          surface: this.safeSurface,
+          active: true,
+          dead: false,
+          grazed: false,
+        });
+      else if (roll < 0.56 && this.t > 5)
+        this.items.push({
+          id: this.nextId++,
+          kind: KIND.HYPER_RING,
+          x: px,
+          y: py,
+          z,
+          baseX: px,
+          rotY: 0,
+          scale: 0.1,
+          spawnAge: 0,
+          sweepPhase: 0,
+          aux: 0,
+          surface: this.safeSurface,
+          active: true,
+          dead: false,
+          grazed: false,
+        });
+      else if (roll < 0.74 && this.t > 2.5) {
+        const pk = [
+          KIND.SHIELD,
+          KIND.SLOWMO,
+          KIND.MAGNET,
+          KIND.PHASE_DASH,
+          KIND.DOUBLE_SCORE,
+          KIND.SURGE_CELL,
+        ][Math.floor(this.rng() * 6)];
+        this.items.push({
+          id: this.nextId++,
+          kind: pk,
+          x: px,
+          y: py,
+          z,
+          baseX: px,
+          rotY: 0,
+          scale: 0.1,
+          spawnAge: 0,
+          sweepPhase: 0,
+          aux: 0,
+          surface: this.safeSurface,
+          active: true,
+          dead: false,
+          grazed: false,
+        });
+      }
+    }
+    compactItems() {
+      let i = 0;
+      while (i < this.items.length) {
+        if (this.items[i].dead || this.items[i].z > 11) {
+          this.items[i] = this.items[this.items.length - 1];
+          this.items.pop();
+        } else i++;
+      }
     }
     runAutopilot() {
       let rowZ = -1e9;
@@ -604,9 +873,7 @@
         if (
           !it.dead &&
           it.active &&
-          (it.kind === KIND.BLOCK ||
-            it.kind === KIND.PHASE_GATE ||
-            it.kind === KIND.SWEEPER) &&
+          isHazardKind(it.kind) &&
           it.z < 1.2 &&
           it.z > rowZ
         )
@@ -621,130 +888,29 @@
         if (
           !it.dead &&
           it.active &&
-          (it.kind === KIND.BLOCK ||
-            it.kind === KIND.PHASE_GATE ||
-            it.kind === KIND.SWEEPER) &&
-          Math.abs(it.z - rowZ) < 0.01
+          isHazardKind(it.kind) &&
+          Math.abs(it.z - rowZ) < 0.02
         )
-          taken[Math.max(0, Math.min(2, Math.round(it.x / 2.0) + 1))][
+          taken[Math.max(0, Math.min(2, Math.round(it.baseX / LANE) + 1))][
             it.surface ? 1 : 0
           ] = true;
-      let bestL = this.lane,
-        bestS = this.surface,
-        bestCost = 99;
+      let bL = this.lane,
+        bS = this.surface,
+        bC = 99;
       for (let l = 0; l < 3; l++)
         for (let s = 0; s < 2; s++)
           if (!taken[l][s]) {
-            const cost = Math.abs(l - this.lane) + (s !== this.surface ? 1 : 0);
-            if (cost < bestCost) {
-              bestCost = cost;
-              bestL = l;
-              bestS = s;
+            const c = Math.abs(l - this.lane) + (s !== this.surface ? 1 : 0);
+            if (c < bC) {
+              bC = c;
+              bL = l;
+              bS = s;
             }
           }
-      this.setSurface(bestS);
-      if (bestL !== this.lane) this.move(bestL > this.lane ? 1 : -1);
+      this.setSurface(bS);
+      if (bL !== this.lane) this.move(bL > this.lane ? 1 : -1);
     }
-    spawnRow(z) {
-      const options = [
-        [this.safeLane, 1 - this.safeSurface],
-        [this.safeLane, this.safeSurface],
-      ];
-      if (this.safeLane > 0)
-        options.push([this.safeLane - 1, this.safeSurface]);
-      if (this.safeLane < 2)
-        options.push([this.safeLane + 1, this.safeSurface]);
-      const safe = options[Math.floor(this.rand() * options.length)];
-      this.safeLane = safe[0];
-      this.safeSurface = safe[1];
-      const cells = [];
-      for (let l = 0; l < 3; l++)
-        for (let s = 0; s < 2; s++)
-          if (l !== this.safeLane || s !== this.safeSurface) cells.push([l, s]);
-      for (let i = cells.length - 1; i > 0; i--) {
-        const j = Math.floor(this.rand() * (i + 1));
-        [cells[i], cells[j]] = [cells[j], cells[i]];
-      }
-      const blocks = Math.min(4, 2 + Math.floor(this.t / 16.0));
-      for (let i = 0; i < blocks; i++) {
-        const y = cells[i][1] ? H - 0.8 : 0.8,
-          bx = (cells[i][0] - 1) * 2.0;
-        let k = KIND.BLOCK;
-        const ph = this.rand() * 6.28;
-        if (this.t > 10.0 && i === 0 && this.rand() < 0.25) k = KIND.SWEEPER;
-        else if (this.t > 7.0 && i === blocks - 1 && this.rand() < 0.28)
-          k = KIND.PHASE_GATE;
-        this.items.push({
-          id: this.nextId++,
-          kind: k,
-          x: bx,
-          y,
-          z,
-          baseX: bx,
-          rotY: 0,
-          scale: 0.1,
-          spawnAge: 0,
-          sweepPhase: ph,
-          surface: cells[i][1],
-          active: true,
-          dead: false,
-          grazed: false,
-        });
-      }
-      const roll = this.rand(),
-        pickupY = this.safeSurface ? H - 0.7 : 0.7,
-        pickupX = (this.safeLane - 1) * 2.0;
-      if (roll < 0.5)
-        this.items.push({
-          id: this.nextId++,
-          kind: KIND.ORB,
-          x: pickupX,
-          y: pickupY,
-          z,
-          baseX: pickupX,
-          rotY: 0,
-          scale: 0.1,
-          spawnAge: 0,
-          sweepPhase: 0,
-          surface: this.safeSurface,
-          active: true,
-          dead: false,
-        });
-      else if (roll < 0.68 && this.t > 3.0) {
-        const pKinds = [
-          KIND.SHIELD,
-          KIND.SLOWMO,
-          KIND.MAGNET,
-          KIND.PHASE_DASH,
-          KIND.DOUBLE_SCORE,
-        ];
-        this.items.push({
-          id: this.nextId++,
-          kind: pKinds[Math.floor(this.rand() * pKinds.length)],
-          x: pickupX,
-          y: pickupY,
-          z,
-          baseX: pickupX,
-          rotY: 0,
-          scale: 0.1,
-          spawnAge: 0,
-          sweepPhase: 0,
-          surface: this.safeSurface,
-          active: true,
-          dead: false,
-        });
-      }
-    }
-    flowSpeed() {
-      return this.phase === PHASE.PLAYING || this.phase === PHASE.COUNTDOWN
-        ? this.effSpeed
-        : this.phase === PHASE.MENU
-          ? 9.5
-          : this.phase === PHASE.GAMEOVER
-            ? this.effSpeed * 0.15
-            : 0;
-    }
-    updateCameraBiome(dt, flow) {
+    updateCam(dt, flow) {
       const targetRoll = this.surface ? Math.PI : 0;
       if (this.reducedMotion) {
         this.camRoll = targetRoll;
@@ -752,26 +918,26 @@
         this.camBank = 0;
         this.shake = 0;
       } else {
-        const accel = 120 * (targetRoll - this.camRoll) - 22 * this.camRollVel;
-        this.camRollVel += accel * dt;
+        this.camRollVel +=
+          (135 * (targetRoll - this.camRoll) - 23 * this.camRollVel) * dt;
         this.camRoll += this.camRollVel * dt;
         this.camBank +=
-          (-this.px * 0.032 - this.camBank) * Math.min(1, dt * 10);
-        this.shake = Math.max(0, this.shake - dt * 1.9);
+          (-this.px * 0.034 - this.camBank) * Math.min(1, dt * 11);
+        this.shake = Math.max(0, this.shake - dt * 2.0);
       }
-      const baseFov = this.portrait ? 82 : 72;
-      this.camFov +=
-        (baseFov +
-          (this.slowTimer > 0 ? -6.5 : 0) +
-          (this.dashTimer > 0 ? 8 : 0) +
-          (flow - 14.5) * 0.45 -
-          this.camFov) *
-        Math.min(1, dt * 4.2);
-      const nextBiome = Math.floor(this.score() / 900) % 4;
-      if (nextBiome !== this.biomeIndex) {
-        this.biomeIndex = nextBiome;
+      const targetFov =
+        this.computeBaseFov() +
+        (this.slowTimer > 0 ? -6.5 : 0) +
+        (this.dashTimer > 0 ? 8.5 : 0) +
+        (this.surgeTimer > 0 ? 10.5 : 0) +
+        (flow - 14.5) * 0.42;
+      this.camFov += (targetFov - this.camFov) * Math.min(1, dt * 4.5);
+      const nb = Math.floor(this.score() / 850) % BIOMES.length;
+      if (nb !== this.biomeIndex) {
+        this.biomeIndex = nb;
         this.biomeBlend = 0;
-      } else this.biomeBlend = Math.min(1, this.biomeBlend + dt * 0.8);
+        this.sectorsMask |= 1 << nb;
+      } else this.biomeBlend = Math.min(1, this.biomeBlend + dt * 0.85);
     }
     updateGhost(dt) {
       if (!this.ghostActive || !this.ghostSamples.length) return;
@@ -782,11 +948,11 @@
         this.ghostCursor++;
       if (this.ghostCursor + 1 < this.ghostSamples.length) {
         const a = this.ghostSamples[this.ghostCursor],
-          b = this.ghostSamples[this.ghostCursor + 1],
-          u = Math.max(
-            0,
-            Math.min(1, (this.t - a.t) / Math.max(0.0001, b.t - a.t)),
-          );
+          b = this.ghostSamples[this.ghostCursor + 1];
+        const u = Math.max(
+          0,
+          Math.min(1, (this.t - a.t) / Math.max(0.0001, b.t - a.t)),
+        );
         this.ghostX = a.x + (b.x - a.x) * u;
         this.ghostY = a.y + (b.y - a.y) * u;
         this.ghostRoll = a.roll + (b.roll - a.roll) * u;
@@ -798,22 +964,12 @@
         if (this.t > last.t + dt) this.ghostActive = false;
       }
     }
-    evaluateAchievements() {
-      const prev = this.achMask;
-      if (this.orbs >= 1) this.achMask |= 1 << 0;
-      if (this.combo >= 10) this.achMask |= 1 << 1;
-      if (this.nearMisses >= 5) this.achMask |= 1 << 2;
-      if (this.score() >= 1000) this.achMask |= 1 << 3;
-      if (this.score() >= 5000) this.achMask |= 1 << 4;
-      if (this.shieldSaves >= 1) this.achMask |= 1 << 5;
-      this.newlyUnlocked |= this.achMask ^ prev;
-    }
     step(dt) {
-      let events = 0;
-      this.newlyUnlocked = 0;
-      if (this.phase !== PHASE.COUNTDOWN && this.bufferTimer > 0) {
-        this.bufferTimer = Math.max(0, this.bufferTimer - dt);
-        if (this.bufferTimer === 0) this.bufferedAction = 0;
+      let ev = 0;
+      this.fxCount = 0;
+      if (this.phase !== PHASE.COUNTDOWN && this.bufTimer > 0) {
+        this.bufTimer = Math.max(0, this.bufTimer - dt);
+        if (!this.bufTimer) this.bufAct = 0;
       }
       if (this.phase === PHASE.PAUSED) {
         this.packHud();
@@ -821,115 +977,146 @@
       }
       if (this.phase === PHASE.COUNTDOWN) {
         this.countdownTimer -= dt;
-        const flow = this.flowSpeed();
-        this.tunnelScroll = (this.tunnelScroll + flow * dt) % 4.0;
-        this.updateCameraBiome(dt, flow);
+        const fl = this.flowSpeed();
+        this.tunnelScroll = (this.tunnelScroll + fl * dt) % 4;
+        this.updateCam(dt, fl);
         if (this.countdownTimer <= 0) {
           this.countdownTimer = 0;
           this.phase = PHASE.PLAYING;
-          this.consumeBuffer();
+          this.consumeBuffered();
         }
         this.packHud();
         return 0;
       }
       if (this.phase === PHASE.MENU) {
-        if (!this.alive || this.t > 55) this.reset(this.t * 1000 + 101);
+        if (!this.alive || this.t > 55)
+          this.reset(Math.floor(this.t * 1000) + 101);
         this.phase = PHASE.MENU;
         this.t += dt;
-        this.speed = this.effSpeed = 12.0;
+        this.speed = this.effSpeed = 12.5;
         this.dist += this.effSpeed * dt;
-        this.px += ((this.lane - 1) * 2.0 - this.px) * Math.min(1, dt * 16);
+        this.px += ((this.lane - 1) * LANE - this.px) * Math.min(1, dt * 16);
         this.py +=
           ((this.surface ? H - 0.4 : 0.4) - this.py) * Math.min(1, dt * 14);
         this.spawnTimer -= dt;
         if (this.spawnTimer <= 0) {
-          this.spawnRow(-90.0);
-          this.spawnTimer = 0.95;
+          this.spawnRow(SPAWN_Z);
+          this.spawnTimer = 0.92;
         }
         this.runAutopilot();
         for (const it of this.items) {
           it.z += this.effSpeed * dt;
           it.spawnAge += dt;
-          it.scale = Math.min(1, 0.15 + it.spawnAge * 3.5);
+          it.scale = Math.min(1, 0.15 + it.spawnAge * 3.6);
           if (it.kind === KIND.PHASE_GATE)
             it.active = Math.sin(this.t * 4.5 + it.sweepPhase) > -0.15;
           else if (it.kind === KIND.SWEEPER)
-            it.x = it.baseX + Math.sin(this.t * 3.2 + it.sweepPhase) * 0.75;
-          else if (it.kind !== KIND.BLOCK) it.rotY += dt * 2.8;
+            it.x = it.baseX + Math.sin(this.t * 3.2 + it.sweepPhase) * 0.72;
+          else if (it.kind === KIND.LASER_GATE) {
+            it.aux = Math.max(0, Math.min(1, (it.z + 45) / 30));
+            it.active = it.aux > 0.35;
+          } else if (it.kind !== KIND.BLOCK) it.rotY += dt * 2.8;
         }
-        this.items = this.items.filter((i) => !i.dead && i.z <= 10.0);
-        this.tunnelScroll = (this.tunnelScroll + this.flowSpeed() * dt) % 4.0;
-        this.updateCameraBiome(dt, this.flowSpeed());
+        this.compactItems();
+        this.tunnelScroll = (this.tunnelScroll + this.flowSpeed() * dt) % 4;
+        this.updateCam(dt, this.flowSpeed());
         this.packHud();
         return 0;
       }
       if (this.phase === PHASE.GAMEOVER) {
-        this.tunnelScroll = (this.tunnelScroll + this.flowSpeed() * dt) % 4.0;
-        this.updateCameraBiome(dt, this.flowSpeed());
+        this.tunnelScroll = (this.tunnelScroll + this.flowSpeed() * dt) % 4;
+        this.updateCam(dt, this.flowSpeed());
         this.packHud();
         return 0;
       }
       if (this.hitstopTimer > 0) {
         this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
-        this.updateCameraBiome(dt, this.flowSpeed());
+        this.updateCam(dt, this.flowSpeed());
         this.packHud();
         return 0;
       }
-      this.consumeBuffer();
+
+      const prevSurge = this.surgeCount;
+      this.consumeBuffered();
+      if (this.surgeCount > prevSurge) ev |= EV.SURGE_START;
       this.t += dt;
-      if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
-      if (this.magnetTimer > 0)
-        this.magnetTimer = Math.max(0, this.magnetTimer - dt);
-      if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
-      if (this.doubleTimer > 0)
-        this.doubleTimer = Math.max(0, this.doubleTimer - dt);
+      this.slowTimer = Math.max(0, this.slowTimer - dt);
+      this.magnetTimer = Math.max(0, this.magnetTimer - dt);
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      this.doubleTimer = Math.max(0, this.doubleTimer - dt);
+      this.surgeTimer = Math.max(0, this.surgeTimer - dt);
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
       if (this.comboTimer > 0) {
         this.comboTimer = Math.max(0, this.comboTimer - dt);
-        if (this.comboTimer === 0) this.combo = 0;
+        if (!this.comboTimer) this.combo = 0;
       }
-      if (this.flipSquash > 0)
-        this.flipSquash = Math.max(0, this.flipSquash - dt * 6.5);
-      this.speed = Math.min(34.0, 14.5 + this.t * 0.32);
-      const timeScale =
-        this.dashTimer > 0 ? 1.75 : this.slowTimer > 0 ? 0.56 : 1.0;
-      this.effSpeed = this.speed * timeScale;
+      this.flipSquash = Math.max(0, this.flipSquash - dt * 6.5);
+      if (this.mode === 3 && this.shieldCharges < this.maxShieldCharges()) {
+        this.zenShieldRegen += dt;
+        if (this.zenShieldRegen >= 8) {
+          this.zenShieldRegen = 0;
+          this.shieldCharges++;
+          ev |= EV.SHIELD_PICKUP;
+        }
+      }
+      const maxSpd = this.mode === 2 ? 40 : this.mode === 3 ? 26 : 35;
+      const startSpd = this.mode === 2 ? 18.8 : this.mode === 3 ? 12.8 : 14.5;
+      const accel = this.mode === 2 ? 0.42 : this.mode === 3 ? 0.22 : 0.33;
+      this.speed = Math.min(maxSpd, startSpd + this.t * accel);
+      const ts =
+        this.surgeTimer > 0
+          ? 1.55
+          : this.dashTimer > 0
+            ? 1.75
+            : this.slowTimer > 0
+              ? 0.56
+              : 1;
+      this.effSpeed = this.speed * ts;
       this.dist += this.effSpeed * dt;
-      this.tunnelScroll = (this.tunnelScroll + this.effSpeed * dt) % 4.0;
-      this.px += ((this.lane - 1) * 2.0 - this.px) * Math.min(1, dt * 18);
+      this.tunnelScroll = (this.tunnelScroll + this.effSpeed * dt) % 4;
+      this.px += ((this.lane - 1) * LANE - this.px) * Math.min(1, dt * 19);
       this.py +=
-        ((this.surface ? H - 0.4 : 0.4) - this.py) * Math.min(1, dt * 15);
-      this.spawnTimer -= dt * timeScale;
+        ((this.surface ? H - 0.4 : 0.4) - this.py) * Math.min(1, dt * 16);
+      this.spawnTimer -= dt * ts;
       if (this.spawnTimer <= 0) {
-        this.spawnRow(-90.0);
-        this.spawnTimer = Math.max(0.6, 1.02 - this.t * 0.0055);
+        this.spawnRow(SPAWN_Z);
+        this.spawnTimer = Math.max(
+          this.mode === 2 ? 0.54 : 0.6,
+          1.02 - this.t * 0.0055,
+        );
       }
-      const magZ = -26.0 - this.magLvl * 4.0,
-        magPull = 11.5 + this.magLvl * 2.0;
+
+      const magZ = -28 - this.magLvl * 4.5,
+        magPull = 12 + this.magLvl * 2.2,
+        magOn = this.magnetTimer > 0 || this.surgeTimer > 0;
       for (const it of this.items) {
         it.z += this.effSpeed * dt;
         it.spawnAge += dt;
-        it.scale = Math.min(1, 0.15 + it.spawnAge * 3.5);
+        it.scale = Math.min(1, 0.15 + it.spawnAge * 3.6);
         if (it.kind === KIND.PHASE_GATE)
           it.active = Math.sin(this.t * 4.5 + it.sweepPhase) > -0.15;
         else if (it.kind === KIND.SWEEPER)
-          it.x = it.baseX + Math.sin(this.t * 3.2 + it.sweepPhase) * 0.75;
-        else if (it.kind !== KIND.BLOCK) it.rotY += dt * 2.8;
+          it.x = it.baseX + Math.sin(this.t * 3.2 + it.sweepPhase) * 0.72;
+        else if (it.kind === KIND.LASER_GATE) {
+          it.aux = Math.max(0, Math.min(1, (it.z + 45) / 30));
+          it.active = it.aux > 0.35;
+        } else if (it.kind !== KIND.BLOCK) {
+          it.rotY += dt * 2.8;
+          if (it.kind === KIND.HYPER_RING) it.aux = (this.t * 3) % 6.283;
+        }
         if (it.dead) continue;
         if (
-          this.magnetTimer > 0 &&
-          it.kind === KIND.ORB &&
+          magOn &&
+          (it.kind === KIND.ORB || it.kind === KIND.SURGE_CELL) &&
           it.z > magZ &&
           it.z < 1.5
         ) {
-          const pull = Math.min(1, dt * magPull);
-          it.x += (this.px - it.x) * pull;
-          it.y += (this.py - it.y) * pull;
+          const p = Math.min(1, dt * magPull);
+          it.x += (this.px - it.x) * p;
+          it.y += (this.py - it.y) * p;
         }
-        const isHaz =
-          it.kind === KIND.BLOCK ||
-          it.kind === KIND.PHASE_GATE ||
-          it.kind === KIND.SWEEPER;
-        if (isHaz && it.active && !it.grazed && it.z > 0.4) {
+        const haz = isHazardKind(it.kind);
+        if (haz && it.active && !it.grazed && it.z > 0.4) {
           it.grazed = true;
           if (
             Math.abs(it.x - this.px) < 2.15 &&
@@ -937,109 +1124,132 @@
           ) {
             this.nearMisses++;
             this.bonusScore += 25;
-            events |= EV.NEAR_MISS;
+            ev |= this.addSurgeCharge(0.12) | EV.NEAR_MISS;
           }
         }
-        if (Math.abs(it.z) > 1.1) continue;
-        if (isHaz) {
-          if (!it.active) continue;
-          const y0 = it.surface ? H - 1.6 : 0.0,
-            y1 = it.surface ? H : 1.6;
+        if (Math.abs(it.z) > 1.15) continue;
+        if (haz) {
+          if (!it.active || this.invulnTimer > 0) continue;
+          const y0 = it.surface ? H - 1.6 : 0,
+            y1 = it.surface ? H : 1.6,
+            hx = it.kind === KIND.LASER_GATE ? 1.06 : 1.0;
           if (
-            Math.abs(it.x - this.px) < 1.02 &&
+            Math.abs(it.x - this.px) < hx &&
             this.py + 0.32 > y0 &&
             this.py - 0.32 < y1 &&
             Math.abs(it.z) < 0.72
           ) {
-            if (this.dashTimer > 0) {
+            if (this.surgeTimer > 0 || this.dashTimer > 0) {
               it.dead = true;
-              this.bonusScore += 75;
-              this.hitstopTimer = this.reducedMotion ? 0 : 0.03;
-              events |= EV.SHIELD_BREAK;
-            } else if (this.hasShield) {
-              this.hasShield = false;
+              this.bonusScore += this.surgeTimer > 0 ? 100 : 75;
+              this.hitstopTimer = this.reducedMotion ? 0 : 0.028;
+              this.shake = this.reducedMotion ? 0 : 0.45;
+              ev |= EV.SHIELD_BREAK | EV.SMASH;
+            } else if (this.shieldCharges > 0) {
+              this.shieldCharges--;
               this.shieldSaves++;
+              this.invulnTimer = 0.65;
               it.dead = true;
               this.hitstopTimer = this.reducedMotion ? 0 : 0.045;
               this.shake = this.reducedMotion ? 0 : 0.85;
-              events |= EV.SHIELD_BREAK;
+              ev |= EV.SHIELD_BREAK;
             } else {
               this.alive = false;
               this.phase = PHASE.GAMEOVER;
-              this.shake = this.reducedMotion ? 0 : 1.1;
+              this.shake = this.reducedMotion ? 0 : 1.15;
               if (this.score() > this.bestScore) {
                 this.bestScore = this.score();
                 this.isNewBest = true;
               }
-              events |= EV.DIED;
+              ev |= EV.DIED;
               break;
             }
           }
         } else if (
-          Math.abs(it.x - this.px) < 1.22 &&
-          Math.abs(it.y - this.py) < 1.22 &&
-          Math.abs(it.z) < 1.0
+          Math.abs(it.x - this.px) < 1.25 &&
+          Math.abs(it.y - this.py) < 1.25 &&
+          Math.abs(it.z) < 1.05
         ) {
           it.dead = true;
+          const sm =
+            (this.doubleTimer > 0 ? 2 : 1) * (this.surgeTimer > 0 ? 2 : 1);
           if (it.kind === KIND.ORB) {
             this.orbs++;
             this.combo++;
-            this.comboTimer = 3.2;
+            this.maxCombo = Math.max(this.maxCombo, this.combo);
+            this.comboTimer = 3.3;
             this.bonusScore +=
-              50 *
-              Math.min(5, 1 + Math.floor(this.combo / 3)) *
-              (this.doubleTimer > 0 ? 2 : 1);
-            events |= EV.ORB;
+              50 * Math.min(6, 1 + Math.floor(this.combo / 3)) * sm;
+            ev |= this.addSurgeCharge(0.08) | EV.ORB;
+          } else if (it.kind === KIND.HYPER_RING) {
+            this.ringsPassed++;
+            this.combo += 2;
+            this.maxCombo = Math.max(this.maxCombo, this.combo);
+            this.comboTimer = 3.5;
+            this.bonusScore += 150 * sm;
+            ev |= this.addSurgeCharge(0.25) | EV.HYPER_RING;
+          } else if (it.kind === KIND.SURGE_CELL) {
+            this.bonusScore += 120 * sm;
+            ev |= this.addSurgeCharge(0.45) | EV.SURGE_PICKUP;
           } else if (it.kind === KIND.SHIELD) {
-            this.hasShield = true;
+            this.shieldCharges = Math.min(
+              this.maxShieldCharges(),
+              this.shieldCharges + 1,
+            );
             this.bonusScore += 100;
-            events |= EV.SHIELD_PICKUP;
+            ev |= EV.SHIELD_PICKUP;
           } else if (it.kind === KIND.SLOWMO) {
             this.slowTimer = 4.5 + this.slowLvl * 0.8;
             this.bonusScore += 100;
-            events |= EV.SLOWMO_PICKUP;
+            ev |= EV.SLOWMO_PICKUP;
           } else if (it.kind === KIND.MAGNET) {
             this.magnetTimer = 6.5 + this.magLvl * 1.0;
             this.bonusScore += 100;
-            events |= EV.MAGNET_PICKUP;
+            ev |= EV.MAGNET_PICKUP;
           } else if (it.kind === KIND.PHASE_DASH) {
-            this.dashTimer = 2.4;
+            this.dashTimer = 2.5;
             this.bonusScore += 150;
-            events |= EV.DASH_PICKUP;
+            ev |= EV.DASH_PICKUP;
           } else if (it.kind === KIND.DOUBLE_SCORE) {
             this.doubleTimer = 8.0;
             this.bonusScore += 120;
-            events |= EV.DOUBLE_PICKUP;
+            ev |= EV.DOUBLE_PICKUP;
           }
         }
       }
-      this.items = this.items.filter((i) => !i.dead && i.z <= 10.0);
-      if (this.score() > this.bestScore) {
-        this.bestScore = this.score();
+      this.compactItems();
+      const sc = this.score();
+      if (sc > this.bestScore) {
+        this.bestScore = sc;
         this.isNewBest = true;
       }
-      const ms = Math.floor(this.score() / 500);
+      const ms = Math.floor(sc / 850);
       if (ms > this.lastMilestone) {
         this.lastMilestone = ms;
-        events |= EV.BIOME_SHIFT;
+        ev |= EV.BIOME_SHIFT;
       }
-      const prevAch = this.achMask;
-      this.evaluateAchievements();
-      if (this.achMask !== prevAch) events |= EV.ACHIEVEMENT;
+      const prevA = this.achMask;
+      if (this.orbs >= 1) this.achMask |= 1 << 0;
+      if (this.combo >= 10) this.achMask |= 1 << 1;
+      if (this.nearMisses >= 5) this.achMask |= 1 << 2;
+      if (sc >= 1000) this.achMask |= 1 << 3;
+      if (sc >= 5000) this.achMask |= 1 << 4;
+      if (this.shieldSaves >= 1) this.achMask |= 1 << 5;
+      if (this.combo >= 25) this.achMask |= 1 << 6;
+      if (sc >= 15000) this.achMask |= 1 << 7;
+      if (this.surgeCount >= 1) this.achMask |= 1 << 8;
+      if (this.ringsPassed >= 5) this.achMask |= 1 << 9;
+      if (this.mode === 2 && sc >= 2000) this.achMask |= 1 << 10;
+      if (this.sectorsMask === 63) this.achMask |= 1 << 11;
+      if (this.achMask !== prevA) ev |= EV.ACHIEVEMENT;
       this.updateGhost(dt);
-      this.updateCameraBiome(dt, this.flowSpeed());
+      this.updateCam(dt, this.flowSpeed());
       this.packHud();
-      return events;
-    }
-    score() {
-      return (
-        Math.floor((this.dist / 2.0) * (this.doubleTimer > 0 ? 2.0 : 1.0)) +
-        this.bonusScore
-      );
+      return ev;
     }
     packItems() {
-      this.packed = new Float32Array(this.items.length * ITEM_STRIDE);
-      for (let i = 0; i < this.items.length; i++) {
+      const n = Math.min(256, this.items.length);
+      for (let i = 0; i < n; i++) {
         const it = this.items[i],
           o = i * ITEM_STRIDE;
         this.packed[o] = it.id;
@@ -1050,13 +1260,16 @@
         this.packed[o + 5] = it.rotY;
         this.packed[o + 6] = it.scale;
         this.packed[o + 7] = it.active ? 1 : 0;
+        this.packed[o + 8] = it.aux;
+        this.packed[o + 9] = it.surface;
       }
-      return this.items.length;
+      return n;
     }
     packHud() {
-      const h = this.hud,
-        slowCap = 4.5 + this.slowLvl * 0.8,
-        magCap = 6.5 + this.magLvl * 1.0;
+      const slowCap = 4.5 + this.slowLvl * 0.8,
+        magCap = 6.5 + this.magLvl * 1.0,
+        surgeCap = 4.0 + this.surgeLvl * 0.6;
+      const h = this.hud;
       h[0] = this.phase;
       h[1] = this.score();
       h[2] = this.bestScore;
@@ -1064,8 +1277,8 @@
       h[4] = this.effSpeed;
       h[5] = this.speed / 14.5;
       h[6] = this.combo;
-      h[7] = this.comboTimer / 3.2;
-      h[8] = this.hasShield ? 1 : 0;
+      h[7] = this.comboTimer / 3.3;
+      h[8] = this.shieldCharges > 0 ? 1 : 0;
       h[9] = this.slowTimer;
       h[10] = Math.min(1, this.slowTimer / slowCap);
       h[11] = this.magnetTimer;
@@ -1082,60 +1295,62 @@
       h[22] = this.biomeBlend;
       h[23] = this.countdownTimer;
       h[24] = this.dashTimer;
-      h[25] = Math.min(1, this.dashTimer / 2.4);
+      h[25] = Math.min(1, this.dashTimer / 2.5);
       h[26] = this.doubleTimer;
       h[27] = Math.min(1, this.doubleTimer / 8.0);
       h[28] = this.ghostActive ? 1 : 0;
       h[29] = this.ghostX;
       h[30] = this.ghostY;
       h[31] = this.ghostRoll;
+      h[32] = this.surgeMeter;
+      h[33] = this.surgeTimer;
+      h[34] = Math.min(1, this.surgeTimer / surgeCap);
+      h[35] = this.shieldCharges;
+      h[36] = this.maxShieldCharges();
+      h[37] = this.invulnTimer;
+      h[38] = this.dynamicResScale;
+      h[39] = this.recommendedTier;
+      h[40] = this.avgFrameMs;
+      h[41] = this.ringsPassed;
+      h[42] = this.mode;
+      h[43] = this.dist;
       return HUD_STRIDE;
     }
   }
 
+  // UI DOM bindings
   const ui = {
+    score: $("uiScore"),
+    high: $("uiHigh"),
+    orbs: $("uiBank"),
+    speed: $("uiSpeed"),
     lblScore: $("lblScore"),
     lblBest: $("lblBest"),
     lblBank: $("lblBank"),
     lblSpeed: $("lblSpeed"),
-    score: $("uiScore"),
-    high: $("uiHigh"),
-    bank: $("uiBank"),
-    speed: $("uiSpeed"),
     overlay: $("modalOverlay"),
+    optsOverlay: $("optsOverlay"),
     tag: $("modalTag"),
     title: $("modalTitle"),
     desc: $("modalDesc"),
-    modeEndless: $("modeEndlessBtn"),
-    modeDaily: $("modeDailyBtn"),
-    guide: $("powerupGuide"),
-    legend: $("controlsLegend"),
-    flipHint: $("flipHintKey"),
-    flipHintDesc: $("flipHintDesc"),
-    laneHint: $("laneHintKey"),
-    laneHintDesc: $("laneHintDesc"),
     start: $("startBtn"),
+    modeStrip: $("modeStrip"),
     mute: $("muteBtn"),
-    soundStateLabel: $("soundStateLabel"),
     iconSoundOn: $("iconSoundOn"),
     iconSoundOff: $("iconSoundOff"),
+    soundStateLabel: $("soundStateLabel"),
     volumeSlider: $("volumeSlider"),
     volPercent: $("volPercent"),
     sfxToggleBtn: $("sfxToggleBtn"),
     synthMusicBtn: $("synthMusicBtn"),
     optsBtn: $("optsBtn"),
-    optsOverlay: $("optsOverlay"),
     closeOptsBtn: $("closeOptsBtn"),
-    langPills: $("langPills"),
-    tierPills: $("tierPills"),
-    touchModePills: $("touchModePills"),
-    ghostToggleBtn: $("ghostToggleBtn"),
-    motionToggleBtn: $("motionToggleBtn"),
-    swipeSlider: $("swipeSlider"),
-    swipeVal: $("swipeVal"),
-    touchZones: $("touchZones"),
     pause: $("pauseBtn"),
+    badgeSurge: $("badgeSurge"),
+    surgeLabel: $("surgeLabel"),
+    barSurge: $("barSurge"),
     badgeShield: $("badgeShield"),
+    shieldLabel: $("shieldLabel"),
     badgeSlowMo: $("badgeSlowMo"),
     barSlowMo: $("barSlowMo"),
     badgeMagnet: $("badgeMagnet"),
@@ -1146,391 +1361,218 @@
     barDouble: $("barDouble"),
     comboBadge: $("comboBadge"),
     comboText: $("comboText"),
-    callout: $("floatingCallout"),
     slowmoTint: $("slowmoTint"),
     dashTint: $("dashTint"),
+    surgeTint: $("surgeTint"),
     countdown: $("countdownBanner"),
+    callout: $("floatingCallout"),
+    touchZones: $("touchZones"),
+    dpadOverlay: $("dpadOverlay"),
+    btnDpadLeft: $("btnDpadLeft"),
+    btnDpadRight: $("btnDpadRight"),
+    btnDpadFlip: $("btnDpadFlip"),
+    surgeFab: $("surgeFab"),
+    telemetryPill: $("telemetryPill"),
+    flipHint: $("flipHintKey"),
+    laneHint: $("laneHintKey"),
+    surgeHint: $("surgeHintKey"),
+    flipHintDesc: $("flipHintDesc"),
+    laneHintDesc: $("laneHintDesc"),
+    surgeHintDesc: $("surgeHintDesc"),
     upgradeBankVal: $("upgradeBankVal"),
+    lvlShield: $("lvlShield"),
+    buyShieldBtn: $("buyShieldBtn"),
     lvlSlow: $("lvlSlow"),
-    lvlMag: $("lvlMag"),
     buySlowBtn: $("buySlowBtn"),
+    lvlMag: $("lvlMag"),
     buyMagBtn: $("buyMagBtn"),
+    lvlSurge: $("lvlSurge"),
+    buySurgeBtn: $("buySurgeBtn"),
     achGrid: $("achGrid"),
     lifeStats: $("lifeStats"),
     historyList: $("historyList"),
+    langPills: $("langPills"),
+    tierPills: $("tierPills"),
+    touchModePills: $("touchModePills"),
+    drsToggleBtn: $("drsToggleBtn"),
+    ghostToggleBtn: $("ghostToggleBtn"),
+    motionToggleBtn: $("motionToggleBtn"),
+    telemetryToggleBtn: $("telemetryToggleBtn"),
+    swipeSlider: $("swipeSlider"),
+    swipeVal: $("swipeVal"),
   };
 
-  let dailyMode = false,
-    ghostRecording = [],
-    ghostRecTimer = 0;
-  function getLangPack() {
-    return I18N[SaveStore.get().lang || "en"] || I18N.en;
-  }
-  function applyLanguage() {
-    const t = getLangPack(),
-      code = SaveStore.get().lang || "en";
-    ui.lblScore.textContent = t.score;
-    ui.lblBest.textContent = t.best;
-    ui.lblBank.textContent = t.bank;
-    ui.lblSpeed.textContent = t.speed;
-    ui.flipHintDesc.textContent = t.flipDesc;
-    ui.laneHintDesc.textContent = t.laneDesc;
-    for (const b of ui.langPills.querySelectorAll(".opt-pill"))
-      b.classList.toggle("active", b.dataset.lang === code);
-  }
-  applyLanguage();
-
-  function getDailySeed() {
-    const d = new Date();
-    return (
-      (d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()) >>>
-        0 || 20261204
-    );
-  }
-
-  let calloutTimeout = null;
-  function triggerCallout(text, color = "#ffffff") {
-    ui.callout.textContent = text;
-    ui.callout.style.color = color;
-    ui.callout.classList.remove("show");
-    void ui.callout.offsetWidth;
-    ui.callout.classList.add("show");
-    clearTimeout(calloutTimeout);
-    calloutTimeout = setTimeout(() => ui.callout.classList.remove("show"), 950);
-  }
-
-  function syncSoundUI() {
-    ui.mute.classList.toggle("muted", sfx.muted);
-    ui.mute.setAttribute("aria-pressed", String(sfx.muted));
-    ui.soundStateLabel.textContent = sfx.muted ? "OFF" : "ON";
-    ui.iconSoundOn.classList.toggle("hidden", sfx.muted);
-    ui.iconSoundOff.classList.toggle("hidden", !sfx.muted);
-    const pct = Math.round(sfx.volume * 100);
-    ui.volumeSlider.value = String(pct);
-    ui.volPercent.textContent = sfx.muted ? "MUTED" : `${pct}%`;
-    ui.sfxToggleBtn.classList.toggle("active", sfx.sfxEnabled);
-    ui.sfxToggleBtn.textContent = sfx.sfxEnabled ? "SFX: ON" : "SFX: OFF";
-    ui.synthMusicBtn.classList.toggle("active", sfx.pulseEnabled);
-    ui.synthMusicBtn.textContent = sfx.pulseEnabled
-      ? "PULSE: ON"
-      : "PULSE: OFF";
-  }
-  syncSoundUI();
-
-  function refreshProgressionUI() {
-    const s = SaveStore.get();
-    ui.high.textContent = pad(s.bestScore);
-    ui.bank.textContent = String(s.orbBank);
-    ui.upgradeBankVal.textContent = String(s.orbBank);
-    const slowCost = 40 * (s.upgrades.slow + 1),
-      magCost = 40 * (s.upgrades.mag + 1);
-    ui.lvlSlow.textContent = `Lv.${s.upgrades.slow}/5`;
-    ui.lvlMag.textContent = `Lv.${s.upgrades.mag}/5`;
-    ui.buySlowBtn.textContent = s.upgrades.slow >= 5 ? "MAX" : `${slowCost}`;
-    ui.buyMagBtn.textContent = s.upgrades.mag >= 5 ? "MAX" : `${magCost}`;
-    ui.buySlowBtn.disabled = s.upgrades.slow >= 5 || s.orbBank < slowCost;
-    ui.buyMagBtn.disabled = s.upgrades.mag >= 5 || s.orbBank < magCost;
-    ui.achGrid.innerHTML = ACHIEVEMENTS.map(
-      (a) =>
-        `<div class="ach-chip ${s.achievements & a.mask ? "unlocked" : ""}">${s.achievements & a.mask ? "★ " : ""}${a.label}</div>`,
-    ).join("");
-    ui.lifeStats.innerHTML = `<div class="life-box"><span>RUNS</span><strong>${s.lifetime.runs}</strong></div><div class="life-box"><span>ORBS</span><strong>${s.lifetime.orbs}</strong></div><div class="life-box"><span>NEAR MISS</span><strong>${s.lifetime.nearMisses}</strong></div>`;
-    ui.historyList.innerHTML = s.history.length
-      ? s.history
-          .map(
-            (h) =>
-              `<div class="hist-row"><span>${h.mode} · ${h.ts}</span><strong>${pad(h.score)} (${h.orbs} orbs)</strong></div>`,
-          )
-          .join("")
-      : `<div class="hist-row"><span>No completed runs yet</span><strong>—</strong></div>`;
-  }
-  refreshProgressionUI();
-
-  function showModal(tag, title, html, btn, showGuides = false) {
-    ui.tag.textContent = tag;
-    ui.title.textContent = title;
-    ui.desc.innerHTML = html;
-    ui.start.textContent = btn;
-    ui.guide.classList.toggle("hidden", !showGuides);
-    ui.legend.classList.toggle("hidden", !showGuides);
-    ui.overlay.classList.remove("hidden");
-  }
-
-  if (!window.THREE) {
-    showModal(
-      "OFFLINE",
-      "Renderer Unavailable",
-      "Unable to load 3D graphics library. Please verify your connection and refresh.",
-      "RETRY",
-    );
-    ui.start.disabled = false;
-    ui.start.onclick = () => location.reload();
-    return;
-  }
-
+  const sfx = new SoundEffects();
   const canvas = $("gameCanvas"),
     box = $("viewport-container");
   let renderer = null;
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !Platform.isMobile,
       powerPreference: "high-performance",
     });
   } catch (_) {
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-    } catch (__) {
-      renderer = null;
-    }
+    } catch (__) {}
   }
-  if (!renderer) {
-    showModal(
-      "GRAPHICS ERROR",
-      "WebGL Unavailable",
-      "Your browser could not initialize a WebGL context for <strong>gameCanvas</strong>. Check hardware acceleration or browser WebGL settings and reload.",
-      "RELOAD",
-    );
-    ui.start.disabled = false;
-    ui.start.onclick = () => location.reload();
-    return;
-  }
+
   const scene = new THREE.Scene();
   const bgColorObj = new THREE.Color(BIOMES[0].bg);
   scene.background = bgColorObj;
-  scene.fog = new THREE.Fog(BIOMES[0].bg, 18, 92);
-  const cam = new THREE.PerspectiveCamera(72, 1.6, 0.1, 200);
+  scene.fog = new THREE.FogExp2(BIOMES[0].bg, 0.0175);
 
-  let activeTier = Platform.initialTier,
-    touchMode = 0,
-    swipeThreshold = 34,
-    reducedMotion = false;
-  const TIER_CONFIG = [
-    { dprCap: 1.0, particles: 220, streaks: 70 },
-    { dprCap: 1.5, particles: 400, streaks: 120 },
-    { dprCap: 2.0, particles: 650, streaks: 180 },
-    { dprCap: 2.0, particles: 900, streaks: 240 },
-  ];
+  const cam = new THREE.PerspectiveCamera(
+    72,
+    window.innerWidth / Math.max(1, window.innerHeight),
+    0.1,
+    150,
+  );
+  scene.add(new THREE.AmbientLight(0xd8c8ff, 0.72));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
+  keyLight.position.set(4, 9, 6);
+  scene.add(keyLight);
 
-  const tp = [];
-  for (const y of [0, H])
-    for (const x of [-3, -1, 1, 3]) tp.push(x, y, 0, x, y, -LEN);
-  for (let z = 0; z >= -LEN; z -= 4)
-    tp.push(
-      -3,
-      0,
-      z,
-      3,
-      0,
-      z,
-      3,
-      0,
-      z,
-      3,
-      H,
-      z,
-      3,
-      H,
-      z,
-      -3,
-      H,
-      z,
-      -3,
-      H,
-      z,
-      -3,
-      0,
-      z,
-    );
-  const tg = new THREE.BufferGeometry();
-  tg.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3));
+  // Tunnel & track
+  const tunnel = new THREE.Group();
+  scene.add(tunnel);
   const tunnelMat = new THREE.LineBasicMaterial({
     color: BIOMES[0].line,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.48,
   });
-  const tunnel = new THREE.LineSegments(tg, tunnelMat);
-  scene.add(tunnel);
-
-  const floorMats = [];
-  for (const y of [0, H]) {
-    const fm = new THREE.MeshBasicMaterial({
+  const floorMats = [
+    new THREE.MeshBasicMaterial({
       color: BIOMES[0].floor,
       transparent: true,
-      opacity: 0.62,
-      side: THREE.DoubleSide,
-    });
-    floorMats.push(fm);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(6, LEN), fm);
-    plane.rotation.x = Math.PI / 2;
-    plane.position.set(0, y, -LEN / 2);
-    scene.add(plane);
-  }
-
-  const player = new THREE.Group();
-  const coreMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.8, 0.8),
-    new THREE.MeshBasicMaterial({ color: ACCENT.player }),
-  );
-  const coreEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(0.88, 0.88, 0.88)),
-    new THREE.LineBasicMaterial({ color: ACCENT.edge }),
-  );
-  const shieldBubble = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.76, 1),
-    new THREE.MeshBasicMaterial({
-      color: ACCENT.shield,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.55,
-    }),
-  );
-  shieldBubble.visible = false;
-  player.add(coreMesh, coreEdge, shieldBubble);
-  scene.add(player);
-
-  const ghostMesh = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(0.76, 0.76, 0.76)),
-    new THREE.LineBasicMaterial({
-      color: ACCENT.ghost,
-      transparent: true,
-      opacity: 0.42,
-    }),
-  );
-  ghostMesh.visible = false;
-  scene.add(ghostMesh);
-
-  const reticle = new THREE.Mesh(
-    new THREE.RingGeometry(0.26, 0.44, 4),
-    new THREE.MeshBasicMaterial({
-      color: ACCENT.player,
-      transparent: true,
-      opacity: 0.45,
+      opacity: 0.36,
       side: THREE.DoubleSide,
     }),
+    new THREE.MeshBasicMaterial({
+      color: BIOMES[0].floor,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+    }),
+  ];
+  const planeGeo = new THREE.PlaneGeometry(7.6, 128);
+  const floorMesh = new THREE.Mesh(planeGeo, floorMats[0]);
+  floorMesh.rotation.x = -Math.PI / 2;
+  floorMesh.position.set(0, 0, -54);
+  tunnel.add(floorMesh);
+  const ceilMesh = new THREE.Mesh(planeGeo, floorMats[1]);
+  ceilMesh.rotation.x = Math.PI / 2;
+  ceilMesh.position.set(0, H, -54);
+  tunnel.add(ceilMesh);
+
+  const gridPts = [];
+  for (let z = 8; z >= -116; z -= 4) {
+    gridPts.push(
+      -3.8,
+      0,
+      z,
+      3.8,
+      0,
+      z,
+      -3.8,
+      H,
+      z,
+      3.8,
+      H,
+      z,
+      -3.8,
+      0,
+      z,
+      -3.8,
+      H,
+      z,
+      3.8,
+      0,
+      z,
+      3.8,
+      H,
+      z,
+    );
+  }
+  for (const x of [-3.8, -1, 1, 3.8])
+    gridPts.push(x, 0, 8, x, 0, -116, x, H, 8, x, H, -116);
+  const gridGeo = new THREE.BufferGeometry();
+  gridGeo.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(gridPts, 3),
   );
-  reticle.rotation.x = Math.PI / 2;
-  scene.add(reticle);
+  tunnel.add(new THREE.LineSegments(gridGeo, tunnelMat));
 
-  const bGeo = new THREE.BoxGeometry(1.8, 1.6, 1),
-    eGeo = new THREE.EdgesGeometry(bGeo);
-  const bMat = new THREE.MeshBasicMaterial({ color: ACCENT.hazardFill }),
-    eMat = new THREE.LineBasicMaterial({ color: ACCENT.hazardEdge });
-  const pActiveMat = new THREE.MeshBasicMaterial({
-      color: ACCENT.phaseActiveFill,
-      transparent: true,
-      opacity: 0.85,
-    }),
-    pActiveEdge = new THREE.LineBasicMaterial({
-      color: ACCENT.phaseActiveEdge,
-    });
-  const pIdleMat = new THREE.MeshBasicMaterial({
-      color: ACCENT.phaseActiveFill,
-      transparent: true,
-      opacity: 0.14,
-    }),
-    pIdleEdge = new THREE.LineBasicMaterial({
-      color: ACCENT.phaseIdleEdge,
-      transparent: true,
-      opacity: 0.35,
-    });
-  const swMat = new THREE.MeshBasicMaterial({ color: 0x4c0519 }),
-    swEdge = new THREE.LineBasicMaterial({ color: 0xfb7185 });
+  const TIER_CONFIG = [
+    { dprCap: 1.0, particles: 200, streaks: 64 },
+    { dprCap: 1.4, particles: 380, streaks: 110 },
+    { dprCap: 1.85, particles: 560, streaks: 165 },
+    { dprCap: 2.0, particles: 800, streaks: 220 },
+  ];
+  const MAX_STREAKS = 220,
+    MAX_PARTICLES = 800;
 
-  function makeBlock(kind) {
-    const g = new THREE.Group();
-    const m =
-      kind === KIND.PHASE_GATE
-        ? new THREE.Mesh(bGeo, pActiveMat)
-        : kind === KIND.SWEEPER
-          ? new THREE.Mesh(bGeo, swMat)
-          : new THREE.Mesh(bGeo, bMat);
-    const e =
-      kind === KIND.PHASE_GATE
-        ? new THREE.LineSegments(eGeo, pActiveEdge)
-        : kind === KIND.SWEEPER
-          ? new THREE.LineSegments(eGeo, swEdge)
-          : new THREE.LineSegments(eGeo, eMat);
-    m.name = "fill";
-    e.name = "edge";
-    g.add(m, e);
-    return g;
+  // Speed streaks
+  const sg = new THREE.BufferGeometry(),
+    sp = new Float32Array(MAX_STREAKS * 3);
+  for (let i = 0; i < MAX_STREAKS; i++) {
+    sp[i * 3] = (Math.random() - 0.5) * 14;
+    sp[i * 3 + 1] = Math.random() * H;
+    sp[i * 3 + 2] = -Math.random() * 110;
   }
+  sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+  const streakMat = new THREE.PointsMaterial({
+    color: BIOMES[0].streak,
+    size: 0.14,
+    transparent: true,
+    opacity: 0.7,
+  });
+  scene.add(new THREE.Points(sg, streakMat));
 
-  const oGeo = new THREE.OctahedronGeometry(0.42),
-    oMat = new THREE.MeshBasicMaterial({ color: ACCENT.orb });
-  const shGeo = new THREE.IcosahedronGeometry(0.48, 0),
-    shMat = new THREE.MeshBasicMaterial({
-      color: ACCENT.shield,
-      wireframe: true,
-    });
-  const slGeo = new THREE.TorusGeometry(0.38, 0.11, 8, 20),
-    slMat = new THREE.MeshBasicMaterial({ color: ACCENT.slowmo });
-  const mgGeo = new THREE.OctahedronGeometry(0.46, 1),
-    mgMat = new THREE.MeshBasicMaterial({
-      color: ACCENT.magnet,
-      wireframe: true,
-    });
-  const dsGeo = new THREE.ConeGeometry(0.45, 0.95, 6),
-    dsMat = new THREE.MeshBasicMaterial({
-      color: ACCENT.dash,
-      wireframe: true,
-    });
-  const dbGeo = new THREE.OctahedronGeometry(0.44, 0),
-    dbMat = new THREE.MeshBasicMaterial({ color: ACCENT.dbl });
-
-  function createItemMesh(kind) {
-    if (kind === KIND.ORB) return new THREE.Mesh(oGeo, oMat);
-    if (kind === KIND.SHIELD) return new THREE.Mesh(shGeo, shMat);
-    if (kind === KIND.SLOWMO) return new THREE.Mesh(slGeo, slMat);
-    if (kind === KIND.MAGNET) return new THREE.Mesh(mgGeo, mgMat);
-    if (kind === KIND.PHASE_DASH) return new THREE.Mesh(dsGeo, dsMat);
-    if (kind === KIND.DOUBLE_SCORE) return new THREE.Mesh(dbGeo, dbMat);
-    return makeBlock(kind);
-  }
-
-  const MAX_P = 900,
-    pp = new Float32Array(MAX_P * 3).fill(-999),
-    pc = new Float32Array(MAX_P * 3),
-    pv = new Float32Array(MAX_P * 3),
-    life = new Float32Array(MAX_P);
-  let pi = 0;
-  const pg = new THREE.BufferGeometry();
+  // Particle system
+  const pg = new THREE.BufferGeometry(),
+    pp = new Float32Array(MAX_PARTICLES * 3),
+    pv = new Float32Array(MAX_PARTICLES * 3),
+    pc = new Float32Array(MAX_PARTICLES * 3),
+    life = new Float32Array(MAX_PARTICLES);
+  for (let i = 0; i < MAX_PARTICLES; i++) pp[i * 3 + 1] = -999;
   pg.setAttribute("position", new THREE.BufferAttribute(pp, 3));
   pg.setAttribute("color", new THREE.BufferAttribute(pc, 3));
-  const points = new THREE.Points(
-    pg,
-    new THREE.PointsMaterial({
-      size: 0.15,
-      vertexColors: true,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
+  scene.add(
+    new THREE.Points(
+      pg,
+      new THREE.PointsMaterial({
+        size: 0.22,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    ),
   );
-  points.frustumCulled = false;
-  scene.add(points);
-
-  const tmpCol = new THREE.Color(),
-    cFrom = new THREE.Color(),
-    cTo = new THREE.Color();
-  function emit(x, y, z, vx, vy, vz, col) {
+  let pi = 0,
+    activeTier = Platform.initialTier,
+    appliedDrs = 1.0;
+  const tmpCol = new THREE.Color();
+  function emit(x, y, z, vx, vy, vz, hex) {
     const cap = TIER_CONFIG[activeTier].particles,
       i = pi++ % cap,
       k = i * 3;
-    tmpCol.set(col);
     pp[k] = x;
     pp[k + 1] = y;
     pp[k + 2] = z;
     pv[k] = vx;
     pv[k + 1] = vy;
     pv[k + 2] = vz;
+    tmpCol.setHex(hex);
     pc[k] = tmpCol.r;
     pc[k + 1] = tmpCol.g;
     pc[k + 2] = tmpCol.b;
     life[i] = 1;
   }
-  const burst = (x, y, n, col, s) => {
+  function burst(x, y, n, hex, spd) {
     const count = Math.min(
       n,
       Math.floor(TIER_CONFIG[activeTier].particles * 0.35),
@@ -1540,127 +1582,254 @@
         x,
         y,
         0,
-        (Math.random() - 0.5) * s,
-        (Math.random() - 0.5) * s,
-        (Math.random() - 0.5) * s,
-        col,
+        (Math.random() - 0.5) * spd,
+        (Math.random() - 0.5) * spd,
+        (Math.random() - 0.5) * spd,
+        hex,
       );
-  };
-
-  const MAX_S = 240,
-    sp = new Float32Array(MAX_S * 3);
-  for (let i = 0; i < MAX_S; i++) {
-    sp[i * 3] = (Math.random() - 0.5) * 5.6;
-    sp[i * 3 + 1] = 0.2 + Math.random() * 3.6;
-    sp[i * 3 + 2] = -Math.random() * 100;
   }
-  const sg = new THREE.BufferGeometry();
-  sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
-  const streakMat = new THREE.PointsMaterial({
-    size: 0.07,
-    color: BIOMES[0].streak,
-    transparent: true,
-    opacity: 0.75,
+
+  // Player, Shield, Reticle & Ghost
+  const player = new THREE.Group();
+  scene.add(player);
+  const coreGeo = new THREE.OctahedronGeometry(0.42, 0);
+  const coreMesh = new THREE.Mesh(
+    coreGeo,
+    new THREE.MeshStandardMaterial({
+      color: ACCENT.player,
+      emissive: 0x105548,
+      metalness: 0.35,
+      roughness: 0.2,
+    }),
+  );
+  const coreEdge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(coreGeo),
+    new THREE.LineBasicMaterial({ color: ACCENT.edge }),
+  );
+  player.add(coreMesh, coreEdge);
+  const shieldBubble = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.68, 1),
+    new THREE.MeshBasicMaterial({
+      color: ACCENT.shield,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.52,
+    }),
+  );
+  shieldBubble.visible = false;
+  player.add(shieldBubble);
+  const reticle = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.44, 24),
+    new THREE.MeshBasicMaterial({
+      color: ACCENT.player,
+      transparent: true,
+      opacity: 0.5,
+      side: THREE.DoubleSide,
+    }),
+  );
+  reticle.rotation.x = -Math.PI / 2;
+  scene.add(reticle);
+  const ghostMesh = new THREE.Mesh(
+    coreGeo,
+    new THREE.MeshBasicMaterial({
+      color: ACCENT.ghost,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.48,
+    }),
+  );
+  ghostMesh.visible = false;
+  scene.add(ghostMesh);
+
+  // Shared Geometries & Materials for Zero-GC Mesh Pool
+  const boxGeo = new THREE.BoxGeometry(1.5, 1.5, 1.25),
+    boxEdgeGeo = new THREE.EdgesGeometry(boxGeo);
+  const laserGeo = new THREE.BoxGeometry(1.75, 1.55, 0.38),
+    laserEdgeGeo = new THREE.EdgesGeometry(laserGeo);
+  const orbGeo = new THREE.OctahedronGeometry(0.36, 0),
+    puGeo = new THREE.OctahedronGeometry(0.44, 0);
+  const ringGeo = new THREE.TorusGeometry(0.62, 0.09, 10, 24);
+  const hazMat = new THREE.MeshStandardMaterial({
+    color: ACCENT.hazardFill,
+    emissive: 0x330519,
+    roughness: 0.4,
   });
-  scene.add(new THREE.Points(sg, streakMat));
+  const hazEdge = new THREE.LineBasicMaterial({ color: ACCENT.hazardEdge });
+  const pActiveMat = new THREE.MeshStandardMaterial({
+    color: ACCENT.phaseActiveFill,
+    emissive: 0x4a044e,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const pIdleMat = new THREE.MeshBasicMaterial({
+    color: 0x1e293b,
+    transparent: true,
+    opacity: 0.2,
+  });
+  const pActiveEdge = new THREE.LineBasicMaterial({
+    color: ACCENT.phaseActiveEdge,
+  });
+  const pIdleEdge = new THREE.LineBasicMaterial({
+    color: ACCENT.phaseIdleEdge,
+    transparent: true,
+    opacity: 0.35,
+  });
+  const laserMat = new THREE.MeshStandardMaterial({
+    color: ACCENT.laserFill,
+    emissive: 0x881337,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const laserEdge = new THREE.LineBasicMaterial({ color: ACCENT.laserEdge });
 
-  let wasmCore = null,
-    fallbackCore = new NativeFallbackEngine();
-  const meshes = new Map();
-  let lock = 0,
-    lastCountdownSec = 0;
+  function createItemMesh(kind) {
+    if (kind === KIND.BLOCK || kind === KIND.SWEEPER) {
+      const g = new THREE.Group();
+      g.add(
+        new THREE.Mesh(boxGeo, hazMat),
+        new THREE.LineSegments(boxEdgeGeo, hazEdge),
+      );
+      return g;
+    }
+    if (kind === KIND.PHASE_GATE) {
+      const g = new THREE.Group(),
+        f = new THREE.Mesh(boxGeo, pActiveMat),
+        e = new THREE.LineSegments(boxEdgeGeo, pActiveEdge);
+      f.name = "fill";
+      e.name = "edge";
+      g.add(f, e);
+      return g;
+    }
+    if (kind === KIND.LASER_GATE) {
+      const g = new THREE.Group(),
+        f = new THREE.Mesh(laserGeo, laserMat.clone()),
+        e = new THREE.LineSegments(laserEdgeGeo, laserEdge);
+      f.name = "lfill";
+      g.add(f, e);
+      return g;
+    }
+    if (kind === KIND.HYPER_RING) {
+      return new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({
+          color: ACCENT.hyperRing,
+          transparent: true,
+          opacity: 0.92,
+        }),
+      );
+    }
+    const colorMap = {
+      [KIND.ORB]: ACCENT.orb,
+      [KIND.SHIELD]: ACCENT.shield,
+      [KIND.SLOWMO]: ACCENT.slowmo,
+      [KIND.MAGNET]: ACCENT.magnet,
+      [KIND.PHASE_DASH]: ACCENT.dash,
+      [KIND.DOUBLE_SCORE]: ACCENT.dbl,
+      [KIND.SURGE_CELL]: ACCENT.surgeCell,
+    };
+    const col = colorMap[kind] || ACCENT.orb;
+    return new THREE.Mesh(
+      kind === KIND.ORB ? orbGeo : puGeo,
+      new THREE.MeshStandardMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: 0.45,
+        roughness: 0.2,
+      }),
+    );
+  }
 
+  // Zero-GC Typed Mesh Pool
+  const meshPool = Array.from({ length: 12 }, () => []);
+  const activeMeshes = new Map();
+  let frameStamp = 0;
+
+  function acquireMesh(kind) {
+    const bucket = meshPool[kind];
+    if (bucket && bucket.length > 0) {
+      const m = bucket.pop();
+      m.visible = true;
+      return m;
+    }
+    const m = createItemMesh(kind);
+    m.userData.kind = kind;
+    scene.add(m);
+    return m;
+  }
+  function releaseAllMeshes() {
+    for (const m of activeMeshes.values()) {
+      m.visible = false;
+      meshPool[m.userData.kind].push(m);
+    }
+    activeMeshes.clear();
+  }
+
+  // Engine Wrapper (WASM SIMD preferred, JsFallbackCore seamless fallback)
+  let wasmCore = null;
+  const fallbackCore = new JsFallbackCore();
   const engine = {
-    reset(seed) {
-      wasmCore ? wasmCore._qgs_reset(seed) : fallbackCore.reset(seed);
-    },
-    startRun(seed, cd) {
+    isWasm: () => Boolean(wasmCore),
+    step: (dt) => (wasmCore ? wasmCore._qgs_step(dt) : fallbackCore.step(dt)),
+    startRun: (seed, cd) =>
       wasmCore
         ? wasmCore._qgs_start_run(seed, cd ? 1 : 0)
-        : fallbackCore.startRun(seed, cd);
-    },
-    pause() {
-      wasmCore ? wasmCore._qgs_pause() : fallbackCore.pause();
-    },
-    resume() {
-      wasmCore ? wasmCore._qgs_resume() : fallbackCore.resume();
-    },
-    enterMenu() {
-      wasmCore ? wasmCore._qgs_enter_menu() : fallbackCore.enterMenu();
-    },
-    step(dt) {
-      return wasmCore ? wasmCore._qgs_step(dt) : fallbackCore.step(dt);
-    },
-    queueFlip() {
-      wasmCore ? wasmCore._qgs_queue_flip() : fallbackCore.queueFlip();
-    },
-    queueMove(d) {
-      wasmCore ? wasmCore._qgs_queue_move(d) : fallbackCore.queueMove(d);
-    },
-    queueSetSurface(s) {
+        : fallbackCore.startRun(seed, cd),
+    pause: () => (wasmCore ? wasmCore._qgs_pause() : fallbackCore.pause()),
+    resume: () => (wasmCore ? wasmCore._qgs_resume() : fallbackCore.resume()),
+    enterMenu: () =>
+      wasmCore ? wasmCore._qgs_enter_menu() : fallbackCore.enterMenu(),
+    queueFlip: () =>
+      wasmCore ? wasmCore._qgs_queue_flip() : fallbackCore.queueFlip(),
+    queueMove: (d) =>
+      wasmCore ? wasmCore._qgs_queue_move(d) : fallbackCore.queueMove(d),
+    queueSetSurface: (s) =>
       wasmCore
         ? wasmCore._qgs_queue_set_surface(s)
-        : fallbackCore.queueSetSurface(s);
-    },
-    surface() {
-      return wasmCore ? wasmCore._qgs_surface() : fallbackCore.surface;
-    },
-    nearMisses() {
-      return wasmCore ? wasmCore._qgs_near_misses() : fallbackCore.nearMisses;
-    },
-    flipsCount() {
-      return wasmCore ? wasmCore._qgs_flips_count() : fallbackCore.flipsCount;
-    },
-    achMask() {
-      return wasmCore ? wasmCore._qgs_ach_mask() : fallbackCore.achMask;
-    },
-    setBestScore(b) {
-      wasmCore ? wasmCore._qgs_set_best_score(b) : (fallbackCore.bestScore = b);
-    },
-    setUpgrades(sh, sl, mg) {
-      if (wasmCore) wasmCore._qgs_set_upgrades(sh, sl, mg);
-      else {
-        fallbackCore.shieldLvl = sh;
-        fallbackCore.slowLvl = sl;
-        fallbackCore.magLvl = mg;
-      }
-    },
-    setQualityTier(t) {
+        : fallbackCore.queueSetSurface(s),
+    queueSurge: () =>
+      wasmCore ? wasmCore._qgs_queue_surge() : fallbackCore.queueSurge(),
+    surface: () => (wasmCore ? wasmCore._qgs_surface() : fallbackCore.surface),
+    nearMisses: () =>
+      wasmCore ? wasmCore._qgs_near_misses() : fallbackCore.nearMisses,
+    flipsCount: () =>
+      wasmCore ? wasmCore._qgs_flips_count() : fallbackCore.flipsCount,
+    ringsPassed: () =>
+      wasmCore ? wasmCore._qgs_rings_passed() : fallbackCore.ringsPassed,
+    achMask: () => (wasmCore ? wasmCore._qgs_ach_mask() : fallbackCore.achMask),
+    setBestScore: (b) =>
+      wasmCore ? wasmCore._qgs_set_best_score(b) : fallbackCore.setBestScore(b),
+    setUpgrades: (sh, sl, mg, su) =>
+      wasmCore
+        ? wasmCore._qgs_set_upgrades(sh, sl, mg, su)
+        : fallbackCore.setUpgrades(sh, sl, mg, su),
+    setGameMode: (m) =>
+      wasmCore ? wasmCore._qgs_set_game_mode(m) : fallbackCore.setGameMode(m),
+    setQualityTier: (t) =>
       wasmCore
         ? wasmCore._qgs_set_quality_tier(t)
-        : (fallbackCore.recommendedTier = t);
-    },
-    setControlMode(m) {
+        : fallbackCore.setQualityTier(t),
+    setAutoQuality: (e) =>
       wasmCore
-        ? wasmCore._qgs_set_control_mode(m)
-        : (fallbackCore.controlMode = m);
-    },
-    setSwipeThreshold(px) {
+        ? wasmCore._qgs_set_auto_quality(e ? 1 : 0)
+        : fallbackCore.setAutoQuality(e),
+    setControlMode: (m) => (wasmCore ? wasmCore._qgs_set_control_mode(m) : 0),
+    setSwipeThreshold: (px) =>
+      wasmCore ? wasmCore._qgs_set_swipe_threshold(px) : 0,
+    setReducedMotion: (e) =>
       wasmCore
-        ? wasmCore._qgs_set_swipe_threshold(px)
-        : (fallbackCore.swipeThreshold = px);
-    },
-    setReducedMotion(en) {
+        ? wasmCore._qgs_set_reduced_motion(e ? 1 : 0)
+        : fallbackCore.setReducedMotion(e),
+    setViewportAspect: (a) =>
       wasmCore
-        ? wasmCore._qgs_set_reduced_motion(en ? 1 : 0)
-        : (fallbackCore.reducedMotion = en);
-    },
-    setPortrait(p) {
+        ? wasmCore._qgs_set_viewport_aspect(a)
+        : fallbackCore.setViewportAspect(a),
+    recordFrameMs: (ms) =>
       wasmCore
-        ? wasmCore._qgs_set_portrait(p ? 1 : 0)
-        : (fallbackCore.portrait = p);
-    },
-    recordFrameMs(ms) {
-      if (wasmCore) wasmCore._qgs_record_frame_ms(ms);
-    },
-    clearGhost() {
-      wasmCore ? wasmCore._qgs_clear_ghost() : fallbackCore.clearGhost();
-    },
+        ? wasmCore._qgs_record_frame_ms(ms)
+        : fallbackCore.recordFrameTelemetry(ms),
+    clearGhost: () =>
+      wasmCore ? wasmCore._qgs_clear_ghost() : fallbackCore.clearGhost(),
     loadGhost(samples) {
-      if (!samples || samples.length < 2) {
-        this.clearGhost();
-        return;
-      }
       const flat = new Float32Array(samples.length * 4);
       for (let i = 0; i < samples.length; i++) {
         flat[i * 4] = samples[i][0];
@@ -1684,32 +1853,161 @@
       fallbackCore.packHud();
       return fallbackCore.hud;
     },
+    packItems() {
+      return wasmCore ? wasmCore._qgs_pack_items() : fallbackCore.packItems();
+    },
+    itemsBuffer() {
+      if (wasmCore)
+        return { f: wasmCore.HEAPF32, base: wasmCore._qgs_items_ptr() >> 2 };
+      return { f: fallbackCore.packed, base: 0 };
+    },
   };
+
+  let gameMode = 0,
+    touchMode = SaveStore.get().touchMode || 0,
+    reducedMotion = Platform.prefersReducedMotion,
+    swipeThreshold = 34;
+  let lock = 0,
+    lastCountdownSec = 0,
+    calloutTimer = 0,
+    ghostRecording = [],
+    ghostRecTimer = 0;
+
+  const getLangPack = () => I18N[SaveStore.get().lang] || I18N.en;
+  const getDailySeed = () => {
+    const d = new Date();
+    return (
+      (d.getUTCFullYear() * 10000 +
+        (d.getUTCMonth() + 1) * 100 +
+        d.getUTCDate()) >>>
+      0
+    );
+  };
+  const currentPhase = () => engine.hudFloat32()[0] | 0;
+
+  function triggerCallout(text, color = "#35f0c8") {
+    ui.callout.textContent = text;
+    ui.callout.style.color = color;
+    ui.callout.classList.remove("show");
+    void ui.callout.offsetWidth;
+    ui.callout.classList.add("show");
+    clearTimeout(calloutTimer);
+    calloutTimer = setTimeout(() => ui.callout.classList.remove("show"), 950);
+  }
+
+  function showModal(tag, title, descHtml, btnText, keepGuide = true) {
+    ui.tag.textContent = tag;
+    ui.title.textContent = title;
+    ui.desc.innerHTML = descHtml;
+    ui.start.textContent = btnText;
+    $("powerupGuide").classList.toggle("hidden", !keepGuide);
+    ui.overlay.classList.remove("hidden");
+  }
+
+  function applyLanguage() {
+    const t = getLangPack();
+    ui.lblScore.textContent = t.score;
+    ui.lblBest.textContent = t.best;
+    ui.lblBank.textContent = t.bank;
+    ui.lblSpeed.textContent = t.speed;
+    ui.flipHintDesc.textContent = t.flipDesc;
+    ui.laneHintDesc.textContent = t.laneDesc;
+    ui.surgeHintDesc.textContent = t.surgeDesc;
+    if (currentPhase() === PHASE.MENU) {
+      ui.desc.textContent = t.desc;
+      ui.start.textContent = t.play;
+    }
+    for (const b of ui.langPills.querySelectorAll(".opt-pill"))
+      b.classList.toggle("active", b.dataset.lang === SaveStore.get().lang);
+  }
+
+  function syncSoundUI() {
+    const on = !sfx.muted && sfx.volume > 0;
+    ui.iconSoundOn.classList.toggle("hidden", !on);
+    ui.iconSoundOff.classList.toggle("hidden", on);
+    ui.soundStateLabel.textContent = on ? "ON" : "OFF";
+    ui.mute.setAttribute("aria-pressed", String(!on));
+    ui.volumeSlider.value = String(Math.round(sfx.volume * 100));
+    ui.volPercent.textContent = `${Math.round(sfx.volume * 100)}%`;
+    ui.sfxToggleBtn.classList.toggle("active", sfx.sfxEnabled);
+    ui.sfxToggleBtn.textContent = `SFX: ${sfx.sfxEnabled ? "ON" : "OFF"}`;
+    ui.synthMusicBtn.classList.toggle("active", sfx.pulseEnabled);
+    ui.synthMusicBtn.textContent = `PULSE: ${sfx.pulseEnabled ? "ON" : "OFF"}`;
+  }
+
+  function refreshProgressionUI() {
+    const s = SaveStore.get();
+    ui.high.textContent = pad(s.bestScore);
+    ui.orbs.textContent = String(s.orbBank);
+    ui.upgradeBankVal.textContent = String(s.orbBank);
+    const cfg = [
+      ["shield", ui.lvlShield, ui.buyShieldBtn, 50],
+      ["slow", ui.lvlSlow, ui.buySlowBtn, 40],
+      ["mag", ui.lvlMag, ui.buyMagBtn, 40],
+      ["surge", ui.lvlSurge, ui.buySurgeBtn, 50],
+    ];
+    for (const [k, lbl, btn, base] of cfg) {
+      const lv = s.upgrades[k] || 0,
+        cost = base * (lv + 1);
+      lbl.textContent = `Lv.${lv}/5`;
+      btn.textContent = lv >= 5 ? "MAX" : String(cost);
+      btn.disabled = lv >= 5 || s.orbBank < cost;
+    }
+    ui.achGrid.innerHTML = ACHIEVEMENTS.map(
+      (a) =>
+        `<div class="ach-chip ${s.achievements & a.mask ? "unlocked" : ""}">${a.label}</div>`,
+    ).join("");
+    ui.lifeStats.innerHTML = `<div><span>RUNS</span><strong>${s.lifetime.runs}</strong></div><div><span>ORBS</span><strong>${s.lifetime.orbs}</strong></div><div><span>RINGS</span><strong>${s.lifetime.rings || 0}</strong></div><div><span>NEAR MISS</span><strong>${s.lifetime.nearMisses}</strong></div>`;
+    ui.historyList.innerHTML = s.history.length
+      ? s.history
+          .map(
+            (r) =>
+              `<div class="hist-row"><span>${r.mode} &bull; ${r.ts}</span><strong>${pad(r.score)} (+${r.orbs})</strong></div>`,
+          )
+          .join("")
+      : `<div class="hist-empty">No runs recorded yet.</div>`;
+  }
 
   function applyQualityTier(tier) {
     activeTier = Math.max(0, Math.min(3, tier));
     const cfg = TIER_CONFIG[activeTier];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.dprCap));
+    if (renderer)
+      renderer.setPixelRatio(
+        Math.min(window.devicePixelRatio || 1, cfg.dprCap) * appliedDrs,
+      );
     pg.setDrawRange(0, cfg.particles);
     sg.setDrawRange(0, cfg.streaks);
     engine.setQualityTier(activeTier);
     for (const btn of ui.tierPills.querySelectorAll(".opt-pill"))
       btn.classList.toggle("active", Number(btn.dataset.tier) === activeTier);
   }
+
   function applyTouchMode(mode) {
-    touchMode = mode === 1 ? 1 : 0;
+    touchMode = Math.max(0, Math.min(2, mode | 0));
+    SaveStore.get().touchMode = touchMode;
+    SaveStore.save();
     engine.setControlMode(touchMode);
     ui.touchZones.classList.toggle(
       "hidden",
       !(Platform.isMobile && touchMode === 1),
     );
+    ui.dpadOverlay.classList.toggle("hidden", touchMode !== 2);
     ui.flipHint.textContent =
-      touchMode === 1 ? "RIGHT ZONE / SPACE" : "SPACE / TAP";
+      touchMode === 2
+        ? "D-PAD / SPACE"
+        : touchMode === 1
+          ? "RIGHT / SPACE"
+          : "SPACE / TAP";
     ui.laneHint.textContent =
-      touchMode === 1 ? "LEFT ZONE / ← →" : "← → / SWIPE";
+      touchMode === 2
+        ? "D-PAD / ← →"
+        : touchMode === 1
+          ? "LEFT / ← →"
+          : "← → / SWIPE";
     for (const btn of ui.touchModePills.querySelectorAll(".opt-pill"))
       btn.classList.toggle("active", Number(btn.dataset.mode) === touchMode);
   }
+
   function syncGhostSetting() {
     const s = SaveStore.get();
     ui.ghostToggleBtn.classList.toggle("active", s.ghostEnabled);
@@ -1720,13 +2018,28 @@
       engine.loadGhost(s.bestGhost);
     else engine.clearGhost();
   }
+
+  function syncDrsAndTelemetryUI() {
+    const s = SaveStore.get();
+    ui.drsToggleBtn.classList.toggle("active", s.autoDrs);
+    ui.drsToggleBtn.textContent = s.autoDrs
+      ? "DYNAMIC RES: ON"
+      : "DYNAMIC RES: OFF";
+    engine.setAutoQuality(s.autoDrs);
+    ui.telemetryToggleBtn.classList.toggle("active", s.showTelemetry);
+    ui.telemetryToggleBtn.textContent = s.showTelemetry
+      ? "HUD TELEMETRY: ON"
+      : "HUD TELEMETRY: OFF";
+    ui.telemetryPill.classList.toggle("hidden", !s.showTelemetry);
+  }
+
   function resize() {
     const w = box.clientWidth,
-      h = box.clientHeight;
-    renderer.setSize(w, h, false);
-    cam.aspect = w / Math.max(1, h);
+      h = Math.max(1, box.clientHeight);
+    if (renderer) renderer.setSize(w, h, false);
+    cam.aspect = w / h;
     cam.updateProjectionMatrix();
-    engine.setPortrait(Platform.isPortrait());
+    engine.setViewportAspect(cam.aspect);
   }
   new ResizeObserver(resize).observe(box);
   resize();
@@ -1748,72 +2061,87 @@
     }
     const s = SaveStore.get();
     engine.setBestScore(s.bestScore);
-    engine.setUpgrades(0, s.upgrades.slow, s.upgrades.mag);
+    engine.setUpgrades(
+      s.upgrades.shield || 0,
+      s.upgrades.slow || 0,
+      s.upgrades.mag || 0,
+      s.upgrades.surge || 0,
+    );
+    engine.setGameMode(gameMode);
+    engine.setReducedMotion(reducedMotion);
+    ui.motionToggleBtn.classList.toggle("active", !reducedMotion);
+    ui.motionToggleBtn.textContent = reducedMotion
+      ? "REDUCED MOTION"
+      : "FULL ROLL & SHAKE";
     applyQualityTier(activeTier);
     applyTouchMode(touchMode);
+    syncDrsAndTelemetryUI();
     engine.setSwipeThreshold(swipeThreshold);
     syncGhostSetting();
+    applyLanguage();
+    syncSoundUI();
+    refreshProgressionUI();
+    resize();
     engine.enterMenu();
+    ui.tag.textContent = engine.isWasm()
+      ? "C++20 / WASM SIMD ENGINE"
+      : "QUANTUM SHIFT v2 ENGINE";
     ui.start.disabled = false;
     ui.start.textContent = getLangPack().play;
   }
   initEngine();
 
-  function currentPhase() {
-    return engine.hudFloat32()[0] | 0;
-  }
-
   function startGame(withCountdown = false) {
-    if ((!wasmCore && !fallbackCore) || performance.now() < lock) return;
+    if (performance.now() < lock) return;
     sfx.init();
-    for (const m of meshes.values()) scene.remove(m);
-    meshes.clear();
+    releaseAllMeshes();
     const s = SaveStore.get();
     engine.setBestScore(s.bestScore);
-    engine.setUpgrades(0, s.upgrades.slow, s.upgrades.mag);
+    engine.setUpgrades(
+      s.upgrades.shield || 0,
+      s.upgrades.slow || 0,
+      s.upgrades.mag || 0,
+      s.upgrades.surge || 0,
+    );
+    engine.setGameMode(gameMode);
     syncGhostSetting();
-    const seed = dailyMode
-      ? getDailySeed()
-      : (Math.random() * 4294967296) >>> 0;
+    const seed =
+      gameMode === 1 ? getDailySeed() : (Math.random() * 4294967296) >>> 0;
     ghostRecording = [];
     ghostRecTimer = 0;
-    engine.startRun(seed, withCountdown);
     lastCountdownSec = 0;
+    engine.startRun(seed, withCountdown);
     player.position.set(0, 0.4, 0);
-    player.rotation.set(0, 0, 0);
     player.scale.set(1, 1, 1);
     player.visible = true;
-    shieldBubble.visible = false;
     ui.score.textContent = pad(0);
     ui.speed.textContent = "1.0x";
-    ui.badgeShield.classList.add("hidden");
-    ui.badgeSlowMo.classList.add("hidden");
-    ui.badgeMagnet.classList.add("hidden");
-    ui.badgeDash.classList.add("hidden");
-    ui.badgeDouble.classList.add("hidden");
-    ui.comboBadge.classList.add("hidden");
     ui.slowmoTint.classList.remove("active");
     ui.dashTint.classList.remove("active");
+    ui.surgeTint.classList.remove("active");
     ui.countdown.classList.add("hidden");
     ui.overlay.classList.add("hidden");
   }
 
   function onRunEnded(finalScore, finalOrbs) {
-    lock = performance.now() + 550;
+    lock = performance.now() + 520;
     sfx.crash();
     Platform.haptic([45, 30, 80]);
-    burst(player.position.x, player.position.y, 100, ACCENT.hazardEdge, 10);
-    burst(player.position.x, player.position.y, 60, ACCENT.player, 8);
+    burst(player.position.x, player.position.y, 90, ACCENT.hazardEdge, 10);
+    burst(player.position.x, player.position.y, 55, ACCENT.player, 8);
     player.visible = false;
     ghostMesh.visible = false;
+    ui.surgeFab.classList.add("hidden");
     ui.slowmoTint.classList.remove("active");
     ui.dashTint.classList.remove("active");
+    ui.surgeTint.classList.remove("active");
     const isRecord = SaveStore.recordRun({
       score: finalScore,
       orbs: finalOrbs,
       nearMisses: engine.nearMisses(),
       flips: engine.flipsCount(),
-      mode: dailyMode ? "DAILY" : "ENDLESS",
+      rings: engine.ringsPassed(),
+      mode: MODE_NAMES[gameMode] || "ENDLESS",
       ghostRecording,
       achMask: engine.achMask(),
     });
@@ -1832,7 +2160,7 @@
         t.again,
         false,
       );
-    }, 520);
+    }, 500);
   }
 
   function togglePause() {
@@ -1854,12 +2182,16 @@
       engine.queueFlip();
       sfx.flip(engine.surface() === 0, player.position.x / 3);
       Platform.haptic(12);
-      burst(player.position.x, player.position.y, 16, ACCENT.player, 4.5);
+      burst(player.position.x, player.position.y, 14, ACCENT.player, 4.5);
     }
   }
   const setSurface = (s) => {
     const p = currentPhase();
-    if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) engine.queueSetSurface(s);
+    if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) {
+      engine.queueSetSurface(s);
+      sfx.flip(s === 1, player.position.x / 3);
+      Platform.haptic(10);
+    }
   };
   const move = (d) => {
     const p = currentPhase();
@@ -1869,11 +2201,17 @@
       Platform.haptic(8);
     }
   };
+  const triggerSurge = () => {
+    if (currentPhase() === PHASE.PLAYING) engine.queueSurge();
+  };
 
+  // Pointer / Touch / D-Pad / Surge FAB
   let sx = 0,
     sid = null;
   const onUi = (e) =>
-    e.target.closest(".hud-actions, .modal-card, button, input");
+    e.target.closest(
+      ".hud-actions, .modal-card, .dpad-overlay, .surge-fab, button, input",
+    );
   window.addEventListener("pointerdown", (e) => {
     if (!onUi(e)) {
       sx = e.clientX;
@@ -1886,14 +2224,33 @@
     sid = null;
     const p = currentPhase();
     if (p !== PHASE.PLAYING && p !== PHASE.COUNTDOWN) return;
+    if (touchMode === 2) return;
     if (Platform.isMobile && touchMode === 1) {
       if (Math.abs(dx) > swipeThreshold) move(dx > 0 ? 1 : -1);
-      else if (e.clientX < window.innerWidth * 0.5) move(dx >= 0 ? 1 : -1);
+      else if (e.clientX < window.innerWidth * 0.5)
+        move(e.clientX < window.innerWidth * 0.25 ? -1 : 1);
       else flip();
       return;
     }
     if (Math.abs(dx) > swipeThreshold) move(dx > 0 ? 1 : -1);
     else flip();
+  });
+
+  ui.btnDpadLeft.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    move(-1);
+  });
+  ui.btnDpadRight.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    move(1);
+  });
+  ui.btnDpadFlip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    flip();
+  });
+  ui.surgeFab.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    triggerSurge();
   });
 
   let wheelCooldown = 0;
@@ -1912,15 +2269,13 @@
     { passive: true },
   );
 
-  ui.modeEndless.addEventListener("click", () => {
-    dailyMode = false;
-    ui.modeEndless.classList.add("active");
-    ui.modeDaily.classList.remove("active");
-  });
-  ui.modeDaily.addEventListener("click", () => {
-    dailyMode = true;
-    ui.modeDaily.classList.add("active");
-    ui.modeEndless.classList.remove("active");
+  // Mode strip & Hangar listeners
+  ui.modeStrip.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-chip");
+    if (!btn) return;
+    gameMode = Number(btn.dataset.mode) || 0;
+    for (const c of ui.modeStrip.querySelectorAll(".mode-chip"))
+      c.classList.toggle("active", c === btn);
   });
   ui.start.addEventListener("click", () => {
     ui.start.blur();
@@ -1969,11 +2324,10 @@
   document.querySelector(".tab-bar").addEventListener("click", (e) => {
     const btn = e.target.closest(".tab-btn");
     if (!btn) return;
-    const tab = btn.dataset.tab;
     for (const b of document.querySelectorAll(".tab-btn"))
       b.classList.toggle("active", b === btn);
     for (const panel of document.querySelectorAll(".tab-panel"))
-      panel.classList.toggle("hidden", panel.id !== `tab-${tab}`);
+      panel.classList.toggle("hidden", panel.id !== `tab-${btn.dataset.tab}`);
   });
   ui.langPills.addEventListener("click", (e) => {
     const btn = e.target.closest(".opt-pill");
@@ -1982,31 +2336,43 @@
     SaveStore.save();
     applyLanguage();
   });
-  ui.buySlowBtn.addEventListener("click", () => {
-    const s = SaveStore.get(),
-      cost = 40 * (s.upgrades.slow + 1);
-    if (s.upgrades.slow < 5 && s.orbBank >= cost) {
-      s.orbBank -= cost;
-      s.upgrades.slow += 1;
-      SaveStore.save();
-      refreshProgressionUI();
-    }
-  });
-  ui.buyMagBtn.addEventListener("click", () => {
-    const s = SaveStore.get(),
-      cost = 40 * (s.upgrades.mag + 1);
-    if (s.upgrades.mag < 5 && s.orbBank >= cost) {
-      s.orbBank -= cost;
-      s.upgrades.mag += 1;
-      SaveStore.save();
-      refreshProgressionUI();
-    }
-  });
+  const bindBuy = (btn, key, base) =>
+    btn.addEventListener("click", () => {
+      const s = SaveStore.get(),
+        lv = s.upgrades[key] || 0,
+        cost = base * (lv + 1);
+      if (lv < 5 && s.orbBank >= cost) {
+        s.orbBank -= cost;
+        s.upgrades[key] = lv + 1;
+        SaveStore.save();
+        refreshProgressionUI();
+      }
+    });
+  bindBuy(ui.buyShieldBtn, "shield", 50);
+  bindBuy(ui.buySlowBtn, "slow", 40);
+  bindBuy(ui.buyMagBtn, "mag", 40);
+  bindBuy(ui.buySurgeBtn, "surge", 50);
   ui.ghostToggleBtn.addEventListener("click", () => {
     const s = SaveStore.get();
     s.ghostEnabled = !s.ghostEnabled;
     SaveStore.save();
     syncGhostSetting();
+  });
+  ui.drsToggleBtn.addEventListener("click", () => {
+    const s = SaveStore.get();
+    s.autoDrs = !s.autoDrs;
+    SaveStore.save();
+    if (!s.autoDrs) {
+      appliedDrs = 1.0;
+      applyQualityTier(activeTier);
+    }
+    syncDrsAndTelemetryUI();
+  });
+  ui.telemetryToggleBtn.addEventListener("click", () => {
+    const s = SaveStore.get();
+    s.showTelemetry = !s.showTelemetry;
+    SaveStore.save();
+    syncDrsAndTelemetryUI();
   });
   ui.tierPills.addEventListener("click", (e) => {
     const btn = e.target.closest(".opt-pill");
@@ -2066,7 +2432,58 @@
     else if (k === "ArrowDown" || k === "KeyS") setSurface(0);
     else if (k === "ArrowLeft" || k === "KeyA") move(-1);
     else if (k === "ArrowRight" || k === "KeyD") move(1);
+    else if (k === "KeyE" || k === "ShiftLeft" || k === "ShiftRight")
+      triggerSurge();
   });
+
+  // Full Gamepad API Polling (Xbox / PlayStation / Generic)
+  const gpPrev = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    flip: false,
+    surge: false,
+    pause: false,
+  };
+  function pollGamepad() {
+    if (!navigator.getGamepads) return;
+    const pads = navigator.getGamepads();
+    let gp = null;
+    for (let i = 0; i < pads.length; i++)
+      if (pads[i] && pads[i].connected) {
+        gp = pads[i];
+        break;
+      }
+    if (!gp) return;
+    const axX = gp.axes[0] || 0,
+      axY = gp.axes[1] || 0,
+      b = gp.buttons;
+    const pressed = (idx) => Boolean(b[idx] && b[idx].pressed);
+    const cur = {
+      left: axX < -0.45 || pressed(14),
+      right: axX > 0.45 || pressed(15),
+      up: axY < -0.55 || pressed(12),
+      down: axY > 0.55 || pressed(13),
+      flip: pressed(0) || pressed(1) || pressed(4) || pressed(5),
+      surge: pressed(2) || pressed(3) || pressed(7),
+      pause: pressed(9),
+    };
+    const p = currentPhase();
+    if (cur.pause && !gpPrev.pause) togglePause();
+    if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) {
+      if (cur.left && !gpPrev.left) move(-1);
+      if (cur.right && !gpPrev.right) move(1);
+      if (cur.up && !gpPrev.up) setSurface(1);
+      if (cur.down && !gpPrev.down) setSurface(0);
+      if (cur.flip && !gpPrev.flip) flip();
+      if (cur.surge && !gpPrev.surge) triggerSurge();
+    } else if (cur.flip && !gpPrev.flip) {
+      if (p === PHASE.PAUSED) togglePause();
+      else startGame(false);
+    }
+    Object.assign(gpPrev, cur);
+  }
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && currentPhase() === PHASE.PLAYING) togglePause();
@@ -2076,66 +2493,51 @@
   });
 
   function syncItems() {
-    const seen = new Set();
-    const writeItem = (id, kind, x, y, z, rotY, sc, active) => {
-      let m = meshes.get(id);
+    frameStamp = (frameStamp + 1) | 0;
+    const n = engine.packItems(),
+      { f, base } = engine.itemsBuffer();
+    for (let i = 0; i < n; i++) {
+      const o = base + i * ITEM_STRIDE;
+      const id = f[o] | 0,
+        kind = f[o + 1] | 0;
+      let m = activeMeshes.get(id);
       if (!m) {
-        m = createItemMesh(kind);
-        scene.add(m);
-        meshes.set(id, m);
+        m = acquireMesh(kind);
+        activeMeshes.set(id, m);
       }
-      m.position.set(x, y, z);
-      m.rotation.y = rotY;
-      const sVal = sc || 1;
-      m.scale.set(sVal, sVal, sVal);
-      if (kind === KIND.PHASE_GATE && m.getObjectByName("fill")) {
-        m.getObjectByName("fill").material = active ? pActiveMat : pIdleMat;
-        m.getObjectByName("edge").material = active ? pActiveEdge : pIdleEdge;
-      }
-      seen.add(id);
-    };
-    if (wasmCore) {
-      const n = wasmCore._qgs_pack_items(),
-        f = wasmCore.HEAPF32,
-        base = wasmCore._qgs_items_ptr() >> 2;
-      for (let i = 0; i < n; i++) {
-        const o = base + i * ITEM_STRIDE;
-        writeItem(
-          f[o],
-          f[o + 1],
-          f[o + 2],
-          f[o + 3],
-          f[o + 4],
-          f[o + 5],
-          f[o + 6],
-          f[o + 7] > 0.5,
-        );
-      }
-    } else {
-      const n = fallbackCore.packItems(),
-        f = fallbackCore.packed;
-      for (let i = 0; i < n; i++) {
-        const o = i * ITEM_STRIDE;
-        writeItem(
-          f[o],
-          f[o + 1],
-          f[o + 2],
-          f[o + 3],
-          f[o + 4],
-          f[o + 5],
-          f[o + 6],
-          f[o + 7] > 0.5,
-        );
+      m.userData.stamp = frameStamp;
+      m.position.set(f[o + 2], f[o + 3], f[o + 4]);
+      m.rotation.y = f[o + 5];
+      const sc = f[o + 6] || 1;
+      m.scale.set(sc, sc, sc);
+      const act = f[o + 7] > 0.5,
+        aux = f[o + 8];
+      if (kind === KIND.PHASE_GATE) {
+        const fill = m.getObjectByName("fill"),
+          edge = m.getObjectByName("edge");
+        if (fill) fill.material = act ? pActiveMat : pIdleMat;
+        if (edge) edge.material = act ? pActiveEdge : pIdleEdge;
+      } else if (kind === KIND.LASER_GATE) {
+        const lf = m.getObjectByName("lfill");
+        if (lf) {
+          lf.material.opacity = 0.2 + aux * 0.78;
+          lf.material.emissiveIntensity = 0.3 + aux * 1.4;
+        }
+      } else if (kind === KIND.HYPER_RING) {
+        m.rotation.z = aux;
       }
     }
-    for (const [id, m] of meshes) {
-      if (!seen.has(id)) {
-        scene.remove(m);
-        meshes.delete(id);
+    for (const [id, m] of activeMeshes) {
+      if (m.userData.stamp !== frameStamp) {
+        m.visible = false;
+        meshPool[m.userData.kind].push(m);
+        activeMeshes.delete(id);
       }
     }
   }
 
+  const cFrom = new THREE.Color(),
+    cTo = new THREE.Color();
   function applyBiome(biomeIdx, blend) {
     const cur = BIOMES[biomeIdx % BIOMES.length],
       prev = BIOMES[(biomeIdx + BIOMES.length - 1) % BIOMES.length];
@@ -2156,7 +2558,9 @@
 
   const up = new THREE.Vector3(),
     look = new THREE.Vector3();
-  function update(dt) {
+  let telemetryTimer = 0;
+
+  function stepSimulation(dt) {
     if (wheelCooldown > 0) wheelCooldown = Math.max(0, wheelCooldown - dt);
     const ev = engine.step(dt),
       h = engine.hudFloat32();
@@ -2190,11 +2594,36 @@
       gx = h[29],
       gy = h[30],
       gRoll = h[31];
+    const surgeMeter = h[32],
+      surgeT = h[33],
+      surgePct = h[34] * 100,
+      shieldCh = h[35] | 0,
+      invulnT = h[37];
+    const drsScale = h[38] || 1.0,
+      avgMs = h[40] || 16.6;
 
     const playing = phase === PHASE.PLAYING,
       activeRun = playing || phase === PHASE.COUNTDOWN;
-    sfx.tickPulse(dt, playing, slowT > 0);
+    sfx.tickPulse(dt, playing, slowT > 0, surgeT > 0);
     applyBiome(biomeIdx, biomeBlend);
+
+    if (Math.abs(drsScale - appliedDrs) > 0.04 && SaveStore.get().autoDrs) {
+      appliedDrs = drsScale;
+      if (renderer)
+        renderer.setPixelRatio(
+          Math.min(
+            window.devicePixelRatio || 1,
+            TIER_CONFIG[activeTier].dprCap,
+          ) * appliedDrs,
+        );
+    }
+
+    telemetryTimer += dt;
+    if (telemetryTimer >= 0.25 && SaveStore.get().showTelemetry) {
+      telemetryTimer = 0;
+      const fps = Math.round(1000 / Math.max(4, avgMs));
+      ui.telemetryPill.textContent = `${fps} FPS • ${engine.isWasm() ? "WASM SIMD" : "JS v2"} • DRS ${Math.round(appliedDrs * 100)}%`;
+    }
 
     if (phase === PHASE.COUNTDOWN) {
       const sec = Math.max(1, Math.ceil(cdTimer));
@@ -2208,7 +2637,7 @@
     const flow = playing
       ? effSpeed
       : phase === PHASE.MENU
-        ? 9.5
+        ? 10.5
         : phase === PHASE.GAMEOVER
           ? effSpeed * 0.15
           : 0;
@@ -2217,7 +2646,7 @@
     const streakCap = TIER_CONFIG[activeTier].streaks;
     for (let i = 0; i < streakCap; i++) {
       sp[i * 3 + 2] += flow * dt;
-      if (sp[i * 3 + 2] > 8) sp[i * 3 + 2] = -100;
+      if (sp[i * 3 + 2] > 8) sp[i * 3 + 2] = -108;
     }
     sg.attributes.position.needsUpdate = true;
 
@@ -2239,15 +2668,22 @@
     pg.attributes.color.needsUpdate = true;
 
     if (activeRun || phase === PHASE.MENU) {
-      player.visible = true;
+      player.visible = invulnT <= 0 || Math.floor(invulnT * 24) % 2 === 0;
       player.position.set(px, py, 0);
       coreMesh.rotation.x -= flow * dt * 0.38;
       coreEdge.rotation.x = coreMesh.rotation.x;
       player.scale.set(1 - squash * 0.22, 1 + squash * 0.28, 1 - squash * 0.22);
-      shieldBubble.visible = shielded || dashT > 0;
+      shieldBubble.visible = shielded || dashT > 0 || surgeT > 0;
       if (shieldBubble.visible) {
-        shieldBubble.rotation.y += dt * 1.8;
-        shieldBubble.rotation.z -= dt * 1.2;
+        shieldBubble.material.color.setHex(
+          surgeT > 0
+            ? ACCENT.hyperRing
+            : dashT > 0
+              ? ACCENT.dash
+              : ACCENT.shield,
+        );
+        shieldBubble.rotation.y += dt * 2.1;
+        shieldBubble.rotation.z -= dt * 1.4;
       }
       reticle.position.set(px, engine.surface() ? H - 0.04 : 0.04, 0);
       ghostMesh.visible = playing && ghostOn;
@@ -2256,23 +2692,24 @@
         ghostMesh.rotation.z = gRoll;
       }
       const trailCol =
-        dashT > 0
-          ? ACCENT.dash
-          : magT > 0
-            ? ACCENT.magnet
-            : slowT > 0
-              ? ACCENT.slowmo
-              : ACCENT.player;
-      if (playing || phase === PHASE.MENU)
-        emit(
-          px,
-          py,
-          0.5,
-          (Math.random() - 0.5) * 0.6,
-          (Math.random() - 0.5) * 0.6,
-          2,
-          trailCol,
-        );
+        surgeT > 0
+          ? ACCENT.hyperRing
+          : dashT > 0
+            ? ACCENT.dash
+            : magT > 0
+              ? ACCENT.magnet
+              : slowT > 0
+                ? ACCENT.slowmo
+                : ACCENT.player;
+      emit(
+        px,
+        py,
+        0.5,
+        (Math.random() - 0.5) * 0.6,
+        (Math.random() - 0.5) * 0.6,
+        2,
+        trailCol,
+      );
       syncItems();
     }
 
@@ -2290,37 +2727,65 @@
       const pan = px / 3;
       if (ev & EV.ORB) {
         sfx.orb(combo, pan);
-        burst(px, py, 24, ACCENT.orb, 6);
+        burst(px, py, 22, ACCENT.orb, 6);
+      }
+      if (ev & EV.HYPER_RING) {
+        sfx.ringPass(pan);
+        burst(px, py, 34, ACCENT.hyperRing, 8);
+        triggerCallout("HYPER RING +150", "#00f5d4");
+      }
+      if (ev & EV.SURGE_PICKUP) {
+        sfx.powerup("surge");
+        burst(px, py, 30, ACCENT.surgeCell, 7);
+        triggerCallout("SURGE CELL +45%", "#c084fc");
+      }
+      if (ev & EV.SURGE_READY) {
+        sfx.powerup("surge");
+        Platform.haptic([20, 20, 20]);
+        triggerCallout("QUANTUM SURGE READY!", "#00f5d4");
+      }
+      if (ev & EV.SURGE_START) {
+        sfx.surgeStart();
+        Platform.haptic([40, 20, 60]);
+        burst(px, py, 65, ACCENT.hyperRing, 11);
+        triggerCallout("QUANTUM SURGE!", "#00f5d4");
       }
       if (ev & EV.SHIELD_PICKUP) {
         sfx.powerup("shield");
-        burst(px, py, 32, ACCENT.shield, 7);
-        triggerCallout("AEGIS SHIELD ONLINE", "#35f0c8");
+        burst(px, py, 28, ACCENT.shield, 7);
+        triggerCallout(`AEGIS x${shieldCh}`, "#35f0c8");
       }
       if (ev & EV.SHIELD_BREAK) {
         sfx.shieldBreak();
-        Platform.haptic([30, 20, 50]);
-        burst(px, py, 55, ACCENT.shield, 9);
-        triggerCallout(dashT > 0 ? "SMASH +75" : "SHIELD SAVED", "#35f0c8");
+        Platform.haptic([28, 18, 42]);
+        burst(px, py, 50, ev & EV.SMASH ? ACCENT.hyperRing : ACCENT.shield, 9);
+        triggerCallout(
+          ev & EV.SMASH
+            ? surgeT > 0
+              ? "SURGE SMASH +100"
+              : "SMASH +75"
+            : "SHIELD SAVED",
+          "#35f0c8",
+        );
       }
       if (ev & EV.SLOWMO_PICKUP) {
         sfx.powerup("slowmo");
-        burst(px, py, 32, ACCENT.slowmo, 7);
+        burst(px, py, 28, ACCENT.slowmo, 7);
         triggerCallout("CHRONO WARP", "#38bdf8");
       }
       if (ev & EV.MAGNET_PICKUP) {
         sfx.powerup("magnet");
-        burst(px, py, 32, ACCENT.magnet, 7);
+        burst(px, py, 28, ACCENT.magnet, 7);
         triggerCallout("ORB MAGNET", "#d946ef");
       }
       if (ev & EV.DASH_PICKUP) {
         sfx.powerup("magnet");
-        burst(px, py, 36, ACCENT.dash, 8);
+        burst(px, py, 32, ACCENT.dash, 8);
         triggerCallout("PHASE DASH", "#fb923c");
       }
       if (ev & EV.DOUBLE_PICKUP) {
         sfx.powerup("shield");
-        burst(px, py, 36, ACCENT.dbl, 8);
+        burst(px, py, 32, ACCENT.dbl, 8);
         triggerCallout("2X SCORE", "#a3e635");
       }
       if (ev & EV.NEAR_MISS) {
@@ -2330,7 +2795,20 @@
       if (ev & EV.BIOME_SHIFT) triggerCallout("SECTOR SHIFT", "#a98bff");
       if (ev & EV.ACHIEVEMENT) triggerCallout("MEDAL UNLOCKED", "#ffb938");
 
+      const surgeReady = surgeMeter >= 0.999 && surgeT <= 0;
+      ui.badgeSurge.classList.toggle("ready", surgeReady || surgeT > 0);
+      ui.surgeLabel.textContent =
+        surgeT > 0
+          ? "SURGE ACTIVE"
+          : surgeReady
+            ? "SURGE READY [E]"
+            : `SURGE ${Math.round(surgeMeter * 100)}%`;
+      ui.barSurge.style.width = `${Math.min(100, surgeT > 0 ? surgePct : surgeMeter * 100)}%`;
+      ui.surgeFab.classList.toggle("hidden", !surgeReady);
+      ui.surgeTint.classList.toggle("active", surgeT > 0);
+
       ui.badgeShield.classList.toggle("hidden", !shielded);
+      if (shielded) ui.shieldLabel.textContent = `AEGIS x${shieldCh}`;
       ui.badgeSlowMo.classList.toggle("hidden", slowT <= 0);
       ui.slowmoTint.classList.toggle("active", slowT > 0);
       if (slowT > 0) ui.barSlowMo.style.width = `${Math.min(100, slowPct)}%`;
@@ -2343,11 +2821,14 @@
       if (dblT > 0) ui.barDouble.style.width = `${Math.min(100, dblPct)}%`;
       ui.comboBadge.classList.toggle("hidden", combo < 2);
       if (combo >= 2) ui.comboText.textContent = `${combo}x STREAK`;
+
       ui.score.textContent = pad(score);
       if (score > SaveStore.get().bestScore) ui.high.textContent = pad(score);
-      ui.bank.textContent = String(SaveStore.get().orbBank + orbs);
+      ui.orbs.textContent = String(SaveStore.get().orbBank + orbs);
       ui.speed.textContent = speedMult.toFixed(1) + "x";
       if (ev & EV.DIED) onRunEnded(score, orbs);
+    } else {
+      ui.surgeFab.classList.add("hidden");
     }
 
     up.set(-Math.sin(roll), Math.cos(roll), 0);
@@ -2370,17 +2851,24 @@
     cam.updateProjectionMatrix();
   }
 
-  let last = performance.now();
+  // Fixed-Timestep 60Hz Accumulator (60 / 90 / 120 / 144Hz Parity)
+  const FIXED_DT = 1 / 60;
+  let accumulator = 0,
+    lastNow = performance.now();
   function loop(now) {
-    const elapsed = now - last;
-    last = now;
-    engine.recordFrameMs(elapsed);
-    try {
-      update(Math.min(elapsed / 1000 || 0, 0.05));
-      if (renderer) renderer.render(scene, cam);
-    } catch (err) {
-      console.error("[QGS] frame error", err);
+    const rawMs = Math.min(50, Math.max(0, now - lastNow));
+    lastNow = now;
+    engine.recordFrameMs(rawMs);
+    pollGamepad();
+    accumulator += rawMs / 1000;
+    let steps = 0;
+    while (accumulator >= FIXED_DT && steps < 3) {
+      stepSimulation(FIXED_DT);
+      accumulator -= FIXED_DT;
+      steps++;
     }
+    if (steps === 3) accumulator = 0;
+    if (renderer) renderer.render(scene, cam);
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

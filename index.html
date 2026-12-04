@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#070412" />
-    <meta name="description" content="Quantum Shift — High-speed 3D gravity-flipping arcade runner powered by a C++ / WebAssembly engine." />
-    <title>QUANTUM SHIFT</title>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="Quantum Shift v2.0 — High-speed 3D gravity-flipping arcade runner powered by C++20 / WebAssembly SIMD and Three.js." />
+    <title>QUANTUM SHIFT v2</title>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="css/style.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
@@ -18,6 +20,7 @@
       <div class="vignette" aria-hidden="true"></div>
       <div class="slowmo-tint" id="slowmoTint" aria-hidden="true"></div>
       <div class="dash-tint" id="dashTint" aria-hidden="true"></div>
+      <div class="surge-tint" id="surgeTint" aria-hidden="true"></div>
       <div class="countdown-banner hidden" id="countdownBanner" aria-live="polite"></div>
 
       <div class="touch-zones hidden" id="touchZones" aria-hidden="true">
@@ -25,11 +28,28 @@
         <div class="zone-right"><span>FLIP GRAVITY</span></div>
       </div>
 
+      <div class="dpad-overlay hidden" id="dpadOverlay" aria-label="On-Screen Controls">
+        <div class="dpad-group">
+          <button type="button" class="dpad-btn" id="btnDpadLeft" aria-label="Move Left">&larr;</button>
+          <button type="button" class="dpad-btn" id="btnDpadRight" aria-label="Move Right">&rarr;</button>
+        </div>
+        <div class="dpad-group">
+          <button type="button" class="dpad-btn dpad-flip" id="btnDpadFlip" aria-label="Flip Gravity">&#8645; FLIP</button>
+        </div>
+      </div>
+
+      <button type="button" class="surge-fab hidden" id="surgeFab" aria-label="Activate Quantum Surge">
+        <span class="surge-fab-icon">&#9889;</span>
+        <span class="surge-fab-text">SURGE</span>
+      </button>
+
+      <div class="telemetry-pill hidden" id="telemetryPill" aria-hidden="true">60 FPS &bull; JS &bull; 100%</div>
+
       <header class="hud-layer">
         <div class="hud-top">
           <div class="brand">
             <span class="brand-mark"></span>
-            <span class="brand-title">QUANTUM SHIFT</span>
+            <span class="brand-title">QUANTUM SHIFT <small class="ver-tag">v2</small></span>
           </div>
           <div class="hud-stats">
             <div class="stat-pill"><span class="stat-label" id="lblScore">SCORE</span><span class="stat-value" id="uiScore">0000</span></div>
@@ -64,10 +84,15 @@
 
         <div class="hud-sub">
           <div class="powerup-rack" id="powerupRack">
-            <div class="powerup-badge shield hidden" id="badgeShield"><span class="pu-dot"></span><span class="pu-name">AEGIS SHIELD</span></div>
-            <div class="powerup-badge slowmo hidden" id="badgeSlowMo"><span class="pu-dot"></span><span class="pu-name">CHRONO WARP</span><div class="pu-bar"><div class="pu-fill" id="barSlowMo"></div></div></div>
-            <div class="powerup-badge magnet hidden" id="badgeMagnet"><span class="pu-dot"></span><span class="pu-name">ORB MAGNET</span><div class="pu-bar"><div class="pu-fill" id="barMagnet"></div></div></div>
-            <div class="powerup-badge dash hidden" id="badgeDash"><span class="pu-dot"></span><span class="pu-name">PHASE DASH</span><div class="pu-bar"><div class="pu-fill" id="barDash"></div></div></div>
+            <div class="powerup-badge surge" id="badgeSurge">
+              <span class="pu-dot"></span>
+              <span class="pu-name" id="surgeLabel">SURGE 0%</span>
+              <div class="pu-bar"><div class="pu-fill" id="barSurge"></div></div>
+            </div>
+            <div class="powerup-badge shield hidden" id="badgeShield"><span class="pu-dot"></span><span class="pu-name" id="shieldLabel">AEGIS x1</span></div>
+            <div class="powerup-badge slowmo hidden" id="badgeSlowMo"><span class="pu-dot"></span><span class="pu-name">CHRONO</span><div class="pu-bar"><div class="pu-fill" id="barSlowMo"></div></div></div>
+            <div class="powerup-badge magnet hidden" id="badgeMagnet"><span class="pu-dot"></span><span class="pu-name">MAGNET</span><div class="pu-bar"><div class="pu-fill" id="barMagnet"></div></div></div>
+            <div class="powerup-badge dash hidden" id="badgeDash"><span class="pu-dot"></span><span class="pu-name">DASH</span><div class="pu-bar"><div class="pu-fill" id="barDash"></div></div></div>
             <div class="powerup-badge dbl hidden" id="badgeDouble"><span class="pu-dot"></span><span class="pu-name">2X SCORE</span><div class="pu-bar"><div class="pu-fill" id="barDouble"></div></div></div>
           </div>
           <div class="combo-badge hidden" id="comboBadge"><span id="comboText">2x STREAK</span></div>
@@ -78,23 +103,27 @@
 
       <div class="modal-overlay" id="modalOverlay">
         <div class="modal-card">
-          <div class="modal-eyebrow" id="modalTag">GRAVITY RUNNER</div>
+          <div class="modal-eyebrow" id="modalTag">C++20 / WASM SIMD ENGINE</div>
           <h1 class="modal-title" id="modalTitle">QUANTUM SHIFT</h1>
-          <p class="modal-desc" id="modalDesc">Invert gravity to switch between floor and ceiling, weave across lanes, and collect power-ups to survive.</p>
+          <p class="modal-desc" id="modalDesc">Invert gravity to switch between floor and ceiling, weave across lanes, charge Quantum Surge, and smash through obstacles.</p>
           <div class="mode-strip" id="modeStrip">
-            <button type="button" class="mode-chip active" id="modeEndlessBtn">ENDLESS</button>
-            <button type="button" class="mode-chip" id="modeDailyBtn">DAILY SEED</button>
+            <button type="button" class="mode-chip active" data-mode="0">ENDLESS</button>
+            <button type="button" class="mode-chip" data-mode="1">DAILY</button>
+            <button type="button" class="mode-chip" data-mode="2">HYPER</button>
+            <button type="button" class="mode-chip" data-mode="3">ZEN</button>
           </div>
           <div class="powerup-guide" id="powerupGuide">
             <div class="guide-chip shield"><span class="chip-gem"></span><span><strong>Shield</strong></span></div>
             <div class="guide-chip slowmo"><span class="chip-gem"></span><span><strong>Chrono</strong></span></div>
             <div class="guide-chip magnet"><span class="chip-gem"></span><span><strong>Magnet</strong></span></div>
             <div class="guide-chip dash"><span class="chip-gem"></span><span><strong>Dash</strong></span></div>
-            <div class="guide-chip dbl"><span class="chip-gem"></span><span><strong>2x Score</strong></span></div>
+            <div class="guide-chip dbl"><span class="chip-gem"></span><span><strong>2x</strong></span></div>
+            <div class="guide-chip surge"><span class="chip-gem"></span><span><strong>Surge</strong></span></div>
           </div>
           <div class="controls-legend" id="controlsLegend">
             <div class="legend-item"><span class="key-cap" id="flipHintKey">SPACE / TAP</span><span class="key-desc" id="flipHintDesc">Flip Gravity</span></div>
             <div class="legend-item"><span class="key-cap" id="laneHintKey">&larr; &rarr; / SWIPE</span><span class="key-desc" id="laneHintDesc">Switch Lane</span></div>
+            <div class="legend-item"><span class="key-cap" id="surgeHintKey">E / SHIFT</span><span class="key-desc" id="surgeHintDesc">Quantum Surge</span></div>
           </div>
           <button class="primary-btn" id="startBtn" type="button" disabled>INITIALIZING...</button>
         </div>
@@ -112,12 +141,20 @@
             <div class="bank-banner"><span>ORB BANK</span><strong id="upgradeBankVal">0</strong></div>
             <div class="upgrade-list">
               <div class="upg-item">
+                <div><div class="upg-title">AEGIS MATRIX <span id="lvlShield">Lv.0/5</span></div><div class="upg-sub">Start shielded &amp; stack up to 3 charges</div></div>
+                <button type="button" class="buy-btn" id="buyShieldBtn">50</button>
+              </div>
+              <div class="upg-item">
                 <div><div class="upg-title">CHRONO DURATION <span id="lvlSlow">Lv.0/5</span></div><div class="upg-sub">+0.8s slow-mo per level</div></div>
                 <button type="button" class="buy-btn" id="buySlowBtn">40</button>
               </div>
               <div class="upg-item">
                 <div><div class="upg-title">MAGNET FIELD <span id="lvlMag">Lv.0/5</span></div><div class="upg-sub">+1.0s &amp; wider orb pull</div></div>
                 <button type="button" class="buy-btn" id="buyMagBtn">40</button>
+              </div>
+              <div class="upg-item">
+                <div><div class="upg-title">SURGE REACTOR <span id="lvlSurge">Lv.0/5</span></div><div class="upg-sub">+12% charge speed &amp; +0.6s overdrive</div></div>
+                <button type="button" class="buy-btn" id="buySurgeBtn">50</button>
               </div>
             </div>
             <div class="ach-grid" id="achGrid"></div>
@@ -149,10 +186,15 @@
                 </div>
               </div>
               <div class="opt-row">
+                <span class="opt-label">AUTO-DRS GOVERNOR</span>
+                <button type="button" class="opt-toggle active" id="drsToggleBtn">DYNAMIC RES: ON</button>
+              </div>
+              <div class="opt-row">
                 <span class="opt-label">TOUCH LAYOUT</span>
                 <div class="opt-pills" id="touchModePills">
-                  <button type="button" class="opt-pill active" data-mode="0">SWIPE + TAP</button>
-                  <button type="button" class="opt-pill" data-mode="1">SPLIT THUMB</button>
+                  <button type="button" class="opt-pill active" data-mode="0">SWIPE</button>
+                  <button type="button" class="opt-pill" data-mode="1">SPLIT</button>
+                  <button type="button" class="opt-pill" data-mode="2">D-PAD</button>
                 </div>
               </div>
               <div class="opt-row">
@@ -163,9 +205,13 @@
                 <span class="opt-label">CAMERA MOTION</span>
                 <button type="button" class="opt-toggle active" id="motionToggleBtn">FULL ROLL &amp; SHAKE</button>
               </div>
+              <div class="opt-row">
+                <span class="opt-label">FPS TELEMETRY</span>
+                <button type="button" class="opt-toggle" id="telemetryToggleBtn">HUD TELEMETRY: OFF</button>
+              </div>
               <div class="opt-row col">
                 <div class="opt-subhead"><span class="opt-label">SWIPE DEADZONE</span><span class="opt-val" id="swipeVal">34px</span></div>
-                <input type="range" id="swipeSlider" class="volume-slider" min="20" max="70" value="34" />
+                <input type="range" id="swipeSlider" class="volume-slider" min="18" max="72" value="34" />
               </div>
             </div>
           </div>
