@@ -273,3 +273,40 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 .secondary-btn:hover { border-color: var(--accent-mint); color: var(--accent-mint); }
 
 .clean-lobby #modalOverlay { opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
+
+
+/* === v4.1 CROSS-DEVICE & MOBILE SAFARI POLISH === */
+.controls-legend {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.powerup-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.guide-chip { justify-content: center; }
+
+@media (max-width: 560px) {
+  .modal-card {
+    width: min(94vw, 420px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 28px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 20px 16px;
+  }
+  .modal-title { font-size: clamp(1.65rem, 7vw, 2.2rem); }
+  .modal-desc { font-size: 0.86rem; margin-bottom: 14px; }
+  .controls-legend { grid-template-columns: 1fr 1fr; gap: 7px; }
+  .controls-legend .legend-item:last-child { grid-column: 1 / -1; }
+  .key-cap { font-size: 0.7rem; padding: 4px 8px; }
+  .key-desc { font-size: 0.72rem; }
+  /* Lighter compositing on iOS Safari to keep 60-120 FPS rock solid */
+  .modal-card, .stat-pill, .icon-btn, .dpad-btn, .anomaly-banner {
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+}

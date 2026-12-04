@@ -691,7 +691,7 @@ const ui = {
 const sfx = new SoundEffects();
 const canvas = $("gameCanvas"), box = $("viewport-container");
 let renderer = null;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !Platform.isMobile, powerPreference: "high-performance" }); }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !Platform.isMobile, alpha: false, stencil: false, powerPreference: "high-performance" }); }
 catch (_) { try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false }); } catch (__) {} }
 
 const scene = new THREE.Scene();
@@ -892,10 +892,27 @@ const engine = {
   recordFrameMs: (ms) => wasmCore ? wasmCore._qgs_record_frame_ms(ms) : fallbackCore.recordFrameTelemetry(ms),
   clearGhost: () => wasmCore ? wasmCore._qgs_clear_ghost() : fallbackCore.clearGhost(),
   loadGhost(samples) {
-    const flat = new Float32Array(samples.length * 4);
-    for (let i = 0; i < samples.length; i++) { flat[i * 4] = samples[i][0]; flat[i * 4 + 1] = samples[i][1]; flat[i * 4 + 2] = samples[i][2]; flat[i * 4 + 3] = samples[i][3]; }
-    if (wasmCore) { const ptr = wasmCore._malloc(flat.byteLength); wasmCore.HEAPF32.set(flat, ptr >> 2); wasmCore._qgs_load_ghost(ptr, samples.length); wasmCore._free(ptr); }
-    else fallbackCore.loadGhostFromPacked(flat);
+    if (!Array.isArray(samples) || samples.length < 2) { this.clearGhost(); return; }
+    try {
+      const cap = (wasmCore && typeof wasmCore._qgs_ghost_xfer_cap === "function") ? wasmCore._qgs_ghost_xfer_cap() : 640;
+      const count = Math.min(samples.length, cap);
+      const flat = new Float32Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        const s = samples[i];
+        if (!Array.isArray(s) || s.length < 4) continue;
+        flat[i * 4] = Number(s[0]) || 0; flat[i * 4 + 1] = Number(s[1]) || 0;
+        flat[i * 4 + 2] = Number(s[2]) || 0; flat[i * 4 + 3] = Number(s[3]) || 0;
+      }
+      if (wasmCore && typeof wasmCore._qgs_ghost_xfer_ptr === "function" && typeof wasmCore._qgs_commit_ghost === "function") {
+        const ptr = wasmCore._qgs_ghost_xfer_ptr();
+        wasmCore.HEAPF32.set(flat, ptr >> 2);
+        wasmCore._qgs_commit_ghost(count);
+      } else {
+        fallbackCore.loadGhostFromPacked(flat);
+      }
+    } catch (_) {
+      this.clearGhost();
+    }
   },
   hudFloat32() {
     if (wasmCore) { wasmCore._qgs_pack_hud(); const base = wasmCore._qgs_hud_ptr() >> 2; return wasmCore.HEAPF32.subarray(base, base + HUD_STRIDE); }
@@ -1010,8 +1027,15 @@ function applyTouchMode(mode) {
   engine.setControlMode(touchMode);
   ui.touchZones.classList.toggle("hidden", !(Platform.isMobile && touchMode === 1));
   ui.dpadOverlay.classList.toggle("hidden", touchMode !== 2);
-  ui.flipHint.textContent = touchMode === 2 ? "D-PAD / SPACE" : touchMode === 1 ? "RIGHT / SPACE" : "SPACE / TAP";
-  ui.laneHint.textContent = touchMode === 2 ? "D-PAD / ← →" : touchMode === 1 ? "LEFT / ← →" : "← → / SWIPE";
+  if (Platform.isMobile) {
+    ui.flipHint.textContent = touchMode === 2 ? "D-PAD FLIP" : touchMode === 1 ? "RIGHT TAP" : "TAP SCREEN";
+    ui.laneHint.textContent = touchMode === 2 ? "D-PAD ← →" : touchMode === 1 ? "LEFT TAP" : "SWIPE ← →";
+    ui.surgeHint.textContent = "⚡ SURGE BTN";
+  } else {
+    ui.flipHint.textContent = touchMode === 2 ? "D-PAD / SPACE" : touchMode === 1 ? "RIGHT / SPACE" : "SPACE / TAP";
+    ui.laneHint.textContent = touchMode === 2 ? "D-PAD / ← →" : touchMode === 1 ? "LEFT / ← →" : "← → / SWIPE";
+    ui.surgeHint.textContent = "E / SHIFT";
+  }
   for (const btn of ui.touchModePills.querySelectorAll(".opt-pill")) btn.classList.toggle("active", Number(btn.dataset.mode) === touchMode);
 }
 
@@ -1038,28 +1062,55 @@ function resize() {
   cam.aspect = w / h; cam.updateProjectionMatrix();
   engine.setViewportAspect(cam.aspect);
 }
-new ResizeObserver(resize).observe(box); resize();
+new ResizeObserver(resize).observe(box);
+window.addEventListener("orientationchange", () => setTimeout(resize, 120));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
+resize();
 
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); engine.pause(); });
 canvas.addEventListener("webglcontextrestored", () => { applyQualityTier(activeTier); resize(); });
 
+async function loadWasmWithTimeout(ms = 1800) {
+  if (typeof window.createQGS !== "function") return null;
+  let timer = null;
+  try {
+    const mod = await Promise.race([
+      window.createQGS({ locateFile: (path) => `./js/${path}?v=4.2` }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM timeout")), ms); }),
+    ]);
+    // Verify required exports exist before trusting WASM module
+    if (!mod || typeof mod._qgs_step !== "function" || !mod.HEAPF32) return null;
+    return mod;
+  } catch (_) {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function initEngine() {
-  try { if (typeof window.createQGS === "function") wasmCore = await window.createQGS(); }
-  catch (_) { wasmCore = null; }
-  const s = SaveStore.get();
-  engine.setBestScore(s.bestScore);
-  engine.setUpgrades(s.upgrades.shield || 0, s.upgrades.slow || 0, s.upgrades.mag || 0, s.upgrades.surge || 0);
-  engine.setGameMode(gameMode);
-  engine.setReducedMotion(reducedMotion);
-  applyChassisSkin(s.chassis || 0);
-  for (const c of ui.modeStrip.querySelectorAll(".mode-chip")) c.classList.toggle("active", Number(c.dataset.mode) === gameMode);
-  ui.motionToggleBtn.classList.toggle("active", !reducedMotion);
-  ui.motionToggleBtn.textContent = reducedMotion ? "REDUCED MOTION" : "FULL ROLL & SHAKE";
-  applyQualityTier(activeTier); applyTouchMode(touchMode); syncDrsAndTelemetryUI();
-  engine.setSwipeThreshold(swipeThreshold); syncGhostSetting(); applyLanguage(); syncSoundUI(); refreshProgressionUI();
-  resize(); engine.enterMenu();
-  ui.tag.textContent = engine.isWasm() ? "C++20 / WASM SIMD • THREE.JS r187" : "QUANTUM SHIFT v4 • THREE.JS r187";
-  ui.start.disabled = false; ui.start.textContent = challengeSeed ? "PLAY CHALLENGE SEED" : getLangPack().play;
+  try {
+    wasmCore = await loadWasmWithTimeout(1800);
+    const s = SaveStore.get();
+    engine.setBestScore(s.bestScore);
+    engine.setUpgrades(s.upgrades.shield || 0, s.upgrades.slow || 0, s.upgrades.mag || 0, s.upgrades.surge || 0);
+    engine.setGameMode(gameMode);
+    engine.setReducedMotion(reducedMotion);
+    applyChassisSkin(s.chassis || 0);
+    for (const c of ui.modeStrip.querySelectorAll(".mode-chip")) c.classList.toggle("active", Number(c.dataset.mode) === gameMode);
+    ui.motionToggleBtn.classList.toggle("active", !reducedMotion);
+    ui.motionToggleBtn.textContent = reducedMotion ? "REDUCED MOTION" : "FULL ROLL & SHAKE";
+    applyQualityTier(activeTier); applyTouchMode(touchMode); syncDrsAndTelemetryUI();
+    engine.setSwipeThreshold(swipeThreshold); syncGhostSetting(); applyLanguage(); syncSoundUI(); refreshProgressionUI();
+    resize(); engine.enterMenu();
+  } catch (err) {
+    wasmCore = null;
+    try { engine.enterMenu(); } catch (_) {}
+  } finally {
+    ui.tag.textContent = engine.isWasm() ? "C++20 / WASM SIMD • GH PAGES" : "QUANTUM SHIFT v4.2 • JS CORE";
+    ui.start.disabled = false;
+    ui.start.textContent = challengeSeed ? "PLAY CHALLENGE SEED" : getLangPack().play;
+  }
 }
 initEngine();
 
@@ -1076,6 +1127,9 @@ function startGame(withCountdown = false) {
   challengeSeed = null; lastRunSeed = seed;
   ghostRecording = []; ghostRecTimer = 0; lastCountdownSec = 0;
   engine.startRun(seed, withCountdown);
+  accumulator = 0;
+  Object.assign(prevVis, { px: 0, py: 0.4, roll: 0, bank: 0, fov: cam.fov, shake: 0, squash: 0, scroll: 0, round: 0, bx: 0, by: 0, twist: 0 });
+  Object.assign(currVis, prevVis);
   player.position.set(0, 0.4, 0); player.scale.set(1, 1, 1); player.visible = true;
   ui.score.textContent = pad(0); ui.speed.textContent = "1.0x";
   ui.slowmoTint.classList.remove("active"); ui.dashTint.classList.remove("active"); ui.surgeTint.classList.remove("active");
@@ -1123,7 +1177,7 @@ const triggerSurge = () => { if (currentPhase() === PHASE.PLAYING) engine.queueS
 let sx = 0, sid = null;
 const onUi = (e) => e.target.closest(".hud-actions, .modal-card, .dpad-overlay, .surge-fab, button, input");
 window.addEventListener("pointermove", (e) => { mouseParX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2; mouseParY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2; }, { passive: true });
-window.addEventListener("pointerdown", (e) => { if (!onUi(e)) { sx = e.clientX; sid = e.pointerId; } });
+window.addEventListener("pointerdown", (e) => { sfx.init(); if (!onUi(e)) { sx = e.clientX; sid = e.pointerId; } });
 window.addEventListener("pointerup", (e) => {
   if (sid !== e.pointerId) return; const dx = e.clientX - sx; sid = null; const p = currentPhase();
   if (p !== PHASE.PLAYING && p !== PHASE.COUNTDOWN) return;

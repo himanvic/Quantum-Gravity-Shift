@@ -1,8 +1,15 @@
-name: Build and Deploy v3
+name: Build and Deploy to GitHub Pages
 on:
-  push: { branches: [main] }
+  push:
+    branches: [main]
   workflow_dispatch: {}
-permissions: { contents: read, pages: write, id-token: write }
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,12 +18,17 @@ jobs:
       - uses: mymindstorm/setup-emsdk@v14
       - run: make bench
       - run: make dist
+      - name: Verify production bundle
+        run: test -f dist/index.html && test -f dist/.nojekyll && test -f dist/js/qgs_core.wasm
       - uses: actions/upload-pages-artifact@v3
-        with: { path: dist }
+        with:
+          path: dist
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: "${{ steps.deployment.outputs.page_url }}" }
+    environment:
+      name: github-pages
+      url: "${{ steps.deployment.outputs.page_url }}"
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
