@@ -1,7 +1,7 @@
 {
-  "name": "Quantum Shift v2",
+  "name": "Quantum Shift v3",
   "short_name": "Quantum Shift",
-  "description": "High-speed 3D gravity-flipping arcade runner powered by C++20, WebAssembly SIMD, and Three.js.",
+  "description": "High-speed 3D gravity-flipping arcade runner with Wormhole & Black Hole breaches, powered by C++20 / WASM SIMD and Three.js r187.",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",
@@ -9,7 +9,7 @@
   "theme_color": "#070412",
   "icons": [
     {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><rect width='128' height='128' rx='28' fill='%23070412'/><polygon points='64,18 106,64 64,110 22,64' fill='none' stroke='%2335f0c8' stroke-width='8'/><circle cx='64' cy='64' r='16' fill='%23a98bff'/></svg>",
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><rect width='128' height='128' rx='28' fill='%23070412'/><circle cx='64' cy='64' r='44' fill='none' stroke='%2300f5d4' stroke-width='6'/><polygon points='64,24 100,64 64,104 28,64' fill='none' stroke='%23a98bff' stroke-width='7'/><circle cx='64' cy='64' r='14' fill='%23ffb938'/></svg>",
       "sizes": "128x128",
       "type": "image/svg+xml",
       "purpose": "any maskable"

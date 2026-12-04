@@ -10,63 +10,48 @@ constexpr float kLane = 2.0f;
 constexpr float kHeight = 4.0f;
 constexpr float kSpawnZ = -96.0f;
 constexpr int kItemStride = 10;     // [id, kind, x, y, z, rotY, scale, active, aux, surface]
-constexpr int kHudStateCount = 44;  // Expanded HUD + DRS + Surge + Shield charges + Telemetry
-constexpr int kFxStride = 6;        // [type, x, y, z, colorHint, intensity]
+constexpr int kHudStateCount = 54;  // v4.0 HUD + Portal Gate Z/Open + Warp Intensity
+constexpr int kFxStride = 6;
 constexpr int kMaxFxEvents = 64;
 constexpr int kBiomeCount = 6;
 
 enum class Kind : int {
-    Block = 0,
-    Orb = 1,
-    Shield = 2,
-    SlowMo = 3,
-    Magnet = 4,
-    PhaseGate = 5,
-    Sweeper = 6,
-    PhaseDash = 7,
-    DoubleScore = 8,
-    LaserGate = 9,
-    HyperRing = 10,
-    SurgeCell = 11
+    Block = 0, Orb = 1, Shield = 2, SlowMo = 3, Magnet = 4,
+    PhaseGate = 5, Sweeper = 6, PhaseDash = 7, DoubleScore = 8,
+    LaserGate = 9, HyperRing = 10, SurgeCell = 11
 };
 
-enum class Phase : int {
-    Menu = 0, Playing = 1, Paused = 2, GameOver = 3, Countdown = 4
-};
-
-enum class GameMode : int {
-    Endless = 0, Daily = 1, Hyper = 2, Zen = 3
-};
+enum class Phase : int { Menu = 0, Playing = 1, Paused = 2, GameOver = 3, Countdown = 4 };
+enum class GameMode : int { Endless = 0, Daily = 1, Hyper = 2, Zen = 3 };
+enum class AnomalyType : int { None = 0, Wormhole = 1, BlackHole = 2 };
+enum class AnomalyPhase : int { None = 0, Telegraph = 1, Active = 2, Eject = 3 };
 
 enum Event : unsigned {
-    kOrb          = 1u << 2,
-    kDied         = 1u << 3,
-    kShieldPickup = 1u << 4,
-    kShieldBreak  = 1u << 5,
-    kSlowMoPickup = 1u << 6,
-    kMagnetPickup = 1u << 7,
-    kNearMiss     = 1u << 8,
-    kFlip         = 1u << 9,
-    kLaneMove     = 1u << 10,
-    kBiomeShift   = 1u << 11,
-    kDashPickup   = 1u << 12,
-    kDoublePickup = 1u << 13,
-    kAchievement  = 1u << 14,
-    kSurgeReady   = 1u << 15,
-    kSurgeStart   = 1u << 16,
-    kHyperRing    = 1u << 17,
-    kSurgePickup  = 1u << 18,
-    kSmash        = 1u << 19
+    kOrb              = 1u << 2,
+    kDied             = 1u << 3,
+    kShieldPickup     = 1u << 4,
+    kShieldBreak      = 1u << 5,
+    kSlowMoPickup     = 1u << 6,
+    kMagnetPickup     = 1u << 7,
+    kNearMiss         = 1u << 8,
+    kFlip             = 1u << 9,
+    kLaneMove         = 1u << 10,
+    kBiomeShift       = 1u << 11,
+    kDashPickup       = 1u << 12,
+    kDoublePickup     = 1u << 13,
+    kAchievement      = 1u << 14,
+    kSurgeReady       = 1u << 15,
+    kSurgeStart       = 1u << 16,
+    kHyperRing        = 1u << 17,
+    kSurgePickup      = 1u << 18,
+    kSmash            = 1u << 19,
+    kAnomalyTelegraph = 1u << 20,
+    kAnomalyEnter     = 1u << 21,
+    kAnomalyComplete  = 1u << 22
 };
 
-enum FxType : int {
-    FxBurst = 1, FxShockwave = 2, FxRingPass = 3, FxSmash = 4, FxNearMiss = 5
-};
-
-enum BufferedAction : int {
-    ActNone = 0, ActFlip = 1, ActLeft = 2, ActRight = 3,
-    ActSurfFloor = 4, ActSurfCeil = 5, ActSurge = 6
-};
+enum FxType : int { FxBurst = 1, FxShockwave = 2, FxRingPass = 3, FxSmash = 4, FxNearMiss = 5 };
+enum BufferedAction : int { ActNone = 0, ActFlip = 1, ActLeft = 2, ActRight = 3, ActSurfFloor = 4, ActSurfCeil = 5, ActSurge = 6 };
 
 enum AchievementFlag : unsigned {
     AchFirstOrb      = 1u << 0,
@@ -79,8 +64,8 @@ enum AchievementFlag : unsigned {
     AchScore15000    = 1u << 7,
     AchFirstSurge    = 1u << 8,
     AchHyperRing5    = 1u << 9,
-    AchHyperMode2k   = 1u << 10,
-    AchSectorMaster  = 1u << 11
+    AchWormholeClear = 1u << 10,
+    AchBlackHoleClr  = 1u << 11
 };
 
 struct alignas(32) Item {
@@ -94,12 +79,7 @@ struct alignas(32) Item {
 };
 
 struct GhostSample { float t, x, y, roll; };
-
-struct FxEvent {
-    int type = 0;
-    float x = 0.0f, y = 0.0f, z = 0.0f;
-    float colorHint = 0.0f, intensity = 1.0f;
-};
+struct FxEvent { int type = 0; float x = 0.0f, y = 0.0f, z = 0.0f; float colorHint = 0.0f, intensity = 1.0f; };
 
 class Game {
 public:
@@ -134,12 +114,22 @@ public:
     void setPortrait(bool portrait);
     void setViewportAspect(float aspect);
     void recordFrameTelemetry(float frameMs);
+    void triggerAnomalyForTest(int type);
 
     void clearGhost();
     void loadGhostFromPacked(const float* data, int count);
 
     Phase phase() const { return phase_; }
     GameMode gameMode() const { return mode_; }
+    AnomalyType anomalyType() const { return anomalyType_; }
+    AnomalyPhase anomalyPhase() const { return anomalyPhase_; }
+    float tunnelRoundness() const { return tunnelRoundness_; }
+    float tunnelBendX() const { return tunnelBendX_; }
+    float tunnelBendY() const { return tunnelBendY_; }
+    float tunnelTwist() const { return tunnelTwist_; }
+    float portalGateZ() const { return portalGateZ_; }
+    float portalGateOpen() const { return portalGateOpen_; }
+    float warpIntensity() const { return warpIntensity_; }
     bool alive() const { return alive_; }
     float px() const { return px_; }
     float py() const { return py_; }
@@ -155,6 +145,8 @@ public:
     int flipsCount() const { return flipsCount_; }
     int ringsPassed() const { return ringsPassed_; }
     int surgeCount() const { return surgeCount_; }
+    int wormholesCleared() const { return wormholesCleared_; }
+    int blackHolesCleared() const { return blackHolesCleared_; }
     float runTime() const { return t_; }
     float distanceMeters() const { return dist_; }
     unsigned achievementMask() const { return achMask_; }
@@ -212,6 +204,7 @@ private:
     void runAutopilot();
     void consumeBufferedInput();
     void applyImmediateAction(int act);
+    void updateAnomaly(float dt, unsigned& events);
     void updateBiomeAndCamera(float dt, float flow);
     void updateGhost(float dt);
     void evaluateAchievements();
@@ -240,6 +233,20 @@ private:
     bool reducedMotion_ = false, portrait_ = false;
     float viewportAspect_ = 16.0f / 9.0f;
 
+    // v4.0 Fast-Smooth Mid-Run Portal & Anomaly state (clean menu, auto-trigger in-game)
+    AnomalyType anomalyType_ = AnomalyType::None;
+    AnomalyPhase anomalyPhase_ = AnomalyPhase::None;
+    float anomalyTimer_ = 0.0f;
+    float anomalyDuration_ = 9.5f;
+    int nextAnomalyScore_ = 500;
+    int anomalyIndex_ = 0;
+    float tunnelRoundness_ = 0.0f;
+    float tunnelBendX_ = 0.0f, tunnelBendY_ = 0.0f, tunnelTwist_ = 0.0f;
+    float portalGateZ_ = -120.0f;
+    float portalGateOpen_ = 0.0f;
+    float warpIntensity_ = 0.0f;
+    int patternRemaining_ = 0, patternType_ = 0, patternStep_ = 0;
+
     int bufferedAction_ = ActNone;
     float bufferTimer_ = 0.0f;
 
@@ -259,9 +266,10 @@ private:
 
     int orbs_ = 0, bonusScore_ = 0, combo_ = 0, maxCombo_ = 0, bestScore_ = 0;
     int nearMisses_ = 0, shieldSaves_ = 0, flipsCount_ = 0, ringsPassed_ = 0, surgeCount_ = 0;
+    int wormholesCleared_ = 0, blackHolesCleared_ = 0;
     int shieldCharges_ = 0;
     int nextId_ = 1, lane_ = 1, surface_ = 0, safeLane_ = 1, safeSurface_ = 0;
-    int biomeIndex_ = 0, lastMilestone_ = 0, sectorsVisitedMask_ = 1;
+    int biomeIndex_ = 0, lastMilestone_ = 0;
     unsigned achMask_ = 0, newlyUnlocked_ = 0;
     bool alive_ = true, isNewBest_ = false, surgeWasReady_ = false;
 };
