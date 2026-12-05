@@ -61,3 +61,93 @@ An adventure-driven 3D gravity-flipping sci-fi runner powered by a deterministic
   - Redesigned **Settings** with visual mini-diagrams for Swipe/Split/D-Pad, human-friendly **Graphics Preset Cards** (`Battery Saver / Balanced HD / 120Hz Pro`), and subtle UI hover/click micro-audio ticks.
 - **GitHub Actions CI & Security Fixes**:
   - Fixed Playwright CI resolution (`npm install --no-save playwright`), removed `upgrade-insecure-requests` from the `<meta>` CSP for localhost smoke testing (kept in `_headers` for HTTPS), and added an inline SVG favicon for zero console errors.
+
+# Quantum Shift v7.1 — ODYSSEY
+
+A high-speed 3D gravity-flipping sci-fi adventure runner powered by a deterministic **C++20 / WebAssembly SIMD** core, **Half-Resolution Kawase Dual-Filter Bloom**, **AudioWorklet Synth DSP**, and zero-overhead web security.
+
+**Play Live:** https://himanvic.github.io/Quantum-Gravity-Shift/
+
+---
+
+## Highlights (v7.1 Odyssey)
+
+### Gameplay & World
+
+- **3D Orbital Launch Bay & Cinematic Launch:** Live orbiting starfighter docked on an illuminated orbital pad with retracting clamps, a horizon planet, and a rotating orbital gate. Clicking **PLAY NOW** triggers a smooth clamp-retraction and camera-sweep launch sequence into Sector 1.
+- **Live 3D Hangar Inspection:** Opening **HANGAR & SHIP** smoothly pans the 3D camera onto your craft so chassis (`OCTA`, `DELTA`, `VORTEX`) and ion trail (`MINT`, `SOLAR`, `PRISM`) changes preview live.
+- **4 Distinct Adventure Sectors:**
+  1. **Orbital Dockyard** — Open-sky viaduct, horizon planet, and launch gantries.
+  2. **Cyber-Trench** — Towering obsidian skyline canyon walls and dense neon corridor.
+  3. **Solar Conduit** — Blazing star, translucent plasma tube, and low-gravity flips.
+  4. **Shattered Void** — Floating void ruin monoliths leading into the **Singularity Escape** boss.
+- **Split-Gate Route Choices:** At the end of each sector, steer **Left** for a High-Risk Warp Shortcut (`2x Score + 40% Surge + 250 pts`) or **Right** for an Aegis Repair Conduit (`+1 Shield + Invuln`).
+- **Interactive First-Run Tutorial:** Subway Surfers–style `0.22x` bullet-time 3-step onboarding (Lane Dodge → Gravity Flip → Orb/Surge) adapting automatically to Mobile touch modes or Desktop keyboard/gamepad, with on-screen **Skip** and **Settings → Replay Tutorial**.
+- **Authored Set-Piece Gauntlets & Bosses:** Procedural rows blended with **Laser Slalom**, **Orb Helix**, and **Double-Flip Corridor** gauntlets, plus **Singularity Escape** boss escalations every 3rd Black Hole.
+- **~1 KB Deterministic Replay URLs:** Compact Base64URL `[tick, actionBitmask]` challenge links (`?seed=...&mode=...&replay=...`) with zero backend required.
+
+### Performance & Multi-Screen Optimization (320px to 5K)
+
+- **C++20 / WASM SIMD Deep Offload:** `800` particles, `224` speed streaks, and `64` shatter debris shards run in `alignas(16)` SoA buffers with `<wasm_simd128.h>` 4-wide SIMD loops.
+- **Direct `instanceMatrix` Packing:** 16-float 4×4 transform matrices and RGB instance colors are packed directly in C++20 for single `Float32Array.set()` GPU uploads.
+- **Crisp Mobile & High-FPS Rendering:** Mobile **Battery** and **Balanced** presets render directly to the hardware canvas (zero FBO blur, `-3` GPU passes/frame); Desktop and mobile **120Hz Pro** use a 3-step **Half-Resolution Kawase Dual-Filter Bloom** + Chromatic Aberration pipeline.
+- **Zero-Stall Cold Boot:** Lazy-loaded `js/core/fallback-core.js` (only fetched if WASM fails), deferred `PMREMGenerator` IBL on desktop, `OffscreenCanvas` Web Worker PBR texture baking, and 100% GPU-composited `scaleX()`/`translate3d()` HUD transitions.
+- **Pixel-Budget DPR & Thermal Governor:** Dynamic DPR clamping (`0.9 MP`–`3.7 MP`), Hor+ FOV curve (`0.42` tall phones to `3.55` 32:9 ultrawides), and a C++20 30-second rolling thermal trend detector scaling DRS (`1.0 → 0.70`) and bloom (`0.5 → 0.25`).
+- **AudioWorklet DSP:** 4-layer adaptive synthwave engine running off the main thread in `js/audio/synth-worklet.js`.
+
+### Security Architecture (Zero Per-Frame Overhead)
+
+- Strict SHA-256 hash-pinned Content Security Policy (`index.html`) and hardened deployment `_headers` (`HSTS`, `COOP`, `CORP`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`).
+- Zero `innerHTML`, `eval()`, `new Function`, or `'unsafe-inline'` across the codebase (enforced in CI).
+- Prototype-pollution-safe `SaveStore` with FNV-1a integrity checksum, strict regex/byte-cap validation on URL seeds and replays, allowlisted `sw.js` cache, and C++20 FFI `NaN`/`Inf` bounds guards. See [SECURITY.md](SECURITY.md).
+
+---
+
+## Controls
+
+| Action                             | Desktop                                  | Mobile (Swipe / Split / D-Pad)         | Gamepad                 |
+| :--------------------------------- | :--------------------------------------- | :------------------------------------- | :---------------------- |
+| **Switch Lane**                    | `←` / `→` or `A` / `D`                   | Swipe `←` / `→`, Left Zone, or D-Pad   | D-Pad / Left Stick      |
+| **Flip Gravity**                   | `Space` (`W`/`↑` Ceiling, `S`/`↓` Floor) | Tap Screen, Right Zone, or Flip Button | `A` / `B` / `LB` / `RB` |
+| **Quantum Surge**                  | `E` / `Shift`                            | Tap **⚡ SURGE** FAB                   | `X` / `Y` / `RT`        |
+| **Pause / Menu**                   | `P` / `Esc`                              | Pause Button                           | `Start`                 |
+| **Mute / Fullscreen / Clean View** | `M` / `F` / `V`                          | Top HUD Icons                          | —                       |
+
+---
+
+## Project Structure
+
+```text
+quantum-gravity-shift/
+├── cpp/
+│   ├── game_core.hpp          # Deterministic C++20 engine, SoA SIMD structs & Odyssey sectors
+│   ├── game_core.cpp          # Physics, gauntlets, Split-Gate routes, thermal DRS, SIMD VFX
+│   └── wasm_api.cpp           # Bounds-hardened Emscripten ES6 FFI exports
+├── js/
+│   ├── app.js                 # Main loop, 120Hz/144Hz interpolation, Launch Bay & tutorial
+│   ├── core/
+│   │   ├── constants.js       # Sectors, tiers, pixel-budget DPR curve, I18N, Platform
+│   │   ├── engine-bridge.js   # ES6 WASM loader, lazy fallback loader, zero-copy views
+│   │   ├── fallback-core.js   # Full JS parity core (loaded on demand)
+│   │   └── save-store.js      # Hardened localStorage store + ~1 KB Base64URL replay codec
+│   ├── render/
+│   │   ├── scene-pipeline.js  # Crisp direct mobile / Kawase Bloom pipeline & instancing
+│   │   ├── tunnel-fx.js       # GPU Tunnel Uber-Shader, Launch Bay, 4 Sectors, Split-Gates
+│   │   └── texture-worker.js  # Async OffscreenCanvas PBR wet-obsidian & hazard baker
+│   ├── audio/
+│   │   ├── sound-engine.js    # AudioWorklet bridge + Doppler spatial SFX
+│   │   └── synth-worklet.js   # Dedicated AudioWorkletProcessor 4-layer synthwave DSP
+│   ├── input/controls.js      # Keyboard, touch swipe/split/D-Pad, trackpad, Gamepad rumble
+│   └── ui/hud-controller.js   # 100% DOM-safe HUD, Journey Bar, Hangar, Settings & Tutorial
+├── css/style.css              # Compact mobile dock, desktop-only glass, GPU-composited HUD
+├── tests/
+│   ├── test_core.cpp          # 16 C++20 -Werror tests + <1.5 µs/tick benchmark gate
+│   └── smoke.spec.mjs         # Headless Playwright desktop & mobile zero-error smoke test
+├── .github/workflows/pages.yml
+├── index.html
+├── manifest.webmanifest
+├── sw.js
+├── _headers
+├── Makefile
+└── SECURITY.md
+```
