@@ -54,7 +54,7 @@ export const SaveStore = (() => {
     chassis: 0, unlockedChassis: [true, false, false],
     trail: 0, unlockedTrails: [true, false, false],
     achievements: 0, ghostEnabled: true, bestGhost: [], lang: "en",
-    autoDrs: true, showTelemetry: false, touchMode: 0,
+    autoDrs: true, showTelemetry: false, touchMode: 0, tutorialDone: false,
     lifetime: { runs: 0, orbs: 0, nearMisses: 0, flips: 0, rings: 0 },
     history: [],
   });
@@ -83,6 +83,7 @@ export const SaveStore = (() => {
     d.autoDrs = raw.autoDrs !== false;
     d.showTelemetry = Boolean(raw.showTelemetry);
     d.touchMode = clampInt(raw.touchMode, 0, 2, 0);
+    d.tutorialDone = Boolean(raw.tutorialDone);
     if (raw.lifetime && typeof raw.lifetime === "object") {
       d.lifetime.runs = clampInt(raw.lifetime.runs, 0, 999999, 0);
       d.lifetime.orbs = clampInt(raw.lifetime.orbs, 0, 9999999, 0);

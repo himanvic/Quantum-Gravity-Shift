@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {
   ACCENT, ANOMALY, APHASE, SECTORS, MAX_DEBRIS, MAX_INST, MAX_PARTICLES, MAX_STREAKS,
   Platform, TIER_CONFIG, computeOptimalPixelRatio
@@ -144,21 +143,28 @@ export function createScenePipeline(canvas, box) {
 
   if (renderer) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-    } catch (_) {}
+    renderer.toneMappingExposure = Platform.isMobile ? 1.24 : 1.18;
+    // Defer heavy PMREM IBL bake off critical boot path on desktop; mobile uses zero-cost HemisphereLight!
+    if (!Platform.isMobile) {
+      const schedule = window.requestIdleCallback || ((cb) => setTimeout(cb, 250));
+      schedule(async () => {
+        try {
+          const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+          pmrem.dispose();
+        } catch (_) {}
+      });
+    }
   }
 
-  scene.add(new THREE.AmbientLight(0xd8c8ff, 0.55));
+  scene.add(new THREE.HemisphereLight(0xc4b5fd, 0x0b1530, Platform.isMobile ? 1.15 : 0.72));
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.15); keyLight.position.set(4, 10, 8); scene.add(keyLight);
   const thrusterLight = new THREE.PointLight(0x35f0c8, 3.8, 16, 1.6); scene.add(thrusterLight);
   const impactLight = new THREE.PointLight(0xff3d7f, 0, 22, 1.5); scene.add(impactLight);
 
   const tunnelFx = createTunnelFx(scene);
-  const kawase = renderer ? new KawaseBloomPipeline(renderer, scene, cam) : null;
+  let kawase = (renderer && !Platform.isMobile) ? new KawaseBloomPipeline(renderer, scene, cam) : null;
 
   // Speed streaks & SIMD particles (buffers fed directly from C++20 WASM SIMD)
   const sg = new THREE.BufferGeometry();
@@ -232,7 +238,7 @@ export function createScenePipeline(canvas, box) {
   // Async OffscreenCanvas PBR Texture Worker (zero cold-boot main-thread stall!)
   if (typeof Worker !== "undefined") {
     try {
-      const worker = new Worker("./js/render/texture-worker.js?v=7.0");
+      const worker = new Worker("./js/render/texture-worker.js?v=7.1");
       worker.onmessage = (e) => {
         if (e.data && e.data.ok) {
           tunnelFx.applyBakedTextures(e.data.trackMap, e.data.trackRough);
@@ -284,6 +290,7 @@ export function createScenePipeline(canvas, box) {
     appliedBloomScale = Math.min(appliedBloomScale, cfg.bloomBase);
     pg.setDrawRange(0, cfg.particles);
     sg.setDrawRange(0, cfg.streaks);
+    if (!kawase && renderer && (!Platform.isMobile || activeTier >= 3)) kawase = new KawaseBloomPipeline(renderer, scene, cam);
     if (kawase) kawase.strength = activeTier >= 3 ? 0.68 : activeTier === 2 ? 0.54 : 0.36;
     resize();
     return activeTier;
@@ -361,7 +368,9 @@ export function createScenePipeline(canvas, box) {
   }
 
   function renderFrame(chromaAmount) {
-    if (kawase && activeTier >= 1) {
+    // Crisp direct canvas rendering on mobile Battery/Balanced (zero FBO blur, -3 GPU passes/frame!)
+    const usePost = Boolean(kawase) && (Platform.isMobile ? activeTier >= 3 : activeTier >= 1);
+    if (usePost) {
       kawase.chromaAmount = chromaAmount;
       kawase.render();
     } else if (renderer) {

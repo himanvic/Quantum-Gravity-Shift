@@ -47,7 +47,7 @@ export class SoundEngine {
   async initWorklet() {
     if (!this.ctx || !this.ctx.audioWorklet) return;
     try {
-      await this.ctx.audioWorklet.addModule("./js/audio/synth-worklet.js?v=6.0");
+      await this.ctx.audioWorklet.addModule("./js/audio/synth-worklet.js?v=7.1");
       this.workletNode = new AudioWorkletNode(this.ctx, "quantum-synth-processor", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       this.workletNode.connect(this.masterGain);
       this.workletReady = true;

@@ -38,6 +38,7 @@ let viewMode = "LOBBY";
 let launchTimer = 0;
 const LAUNCH_DURATION = 1.85;
 let pendingLaunchSeed = 1;
+let tutActive = false, tutStep = -1, tutTimer = 0, tutWaiting = false;
 
 const getDailySeed = () => {
   const d = new Date();
@@ -105,6 +106,12 @@ function beginRunSimulation(seed, withCountdown = false) {
   ui.anomalyTint.classList.remove("wormhole", "blackhole"); ui.anomalyBanner.classList.add("hidden");
   ui.splitBanner.classList.add("hidden"); ui.countdown.classList.add("hidden");
   hud.updateJourneyBar(0, 0);
+  if (!SaveStore.get().tutorialDone && !challengeReplay) {
+    tutActive = true; tutStep = 0; tutTimer = 1.05; tutWaiting = false;
+  } else {
+    tutActive = false; tutStep = -1; tutWaiting = false;
+  }
+  hud.showTutorialStep(-1, touchMode);
 }
 
 function startGame(withCountdown = false) {
@@ -137,6 +144,7 @@ function returnToLobby() {
   hud.hideModal();
   ui.hangarDrawer.classList.add("hidden");
   ui.settingsOverlay.classList.add("hidden");
+  tutActive = false; tutStep = -1; tutWaiting = false; hud.showTutorialStep(-1, touchMode);
   ui.lobbyRail.classList.remove("hidden");
   pipeline.player.visible = true;
   hud.refreshProgressionUI();
@@ -156,6 +164,7 @@ function onRunEnded(finalScore, finalOrbs) {
   pipeline.player.visible = false; pipeline.ghostMesh.visible = false;
   ui.surgeFab.classList.add("hidden"); ui.anomalyBanner.classList.add("hidden");
   ui.splitBanner.classList.add("hidden"); ui.arcHud.classList.add("hidden");
+  tutActive = false; tutWaiting = false; hud.showTutorialStep(-1, touchMode);
   ui.slowmoTint.classList.remove("active"); ui.dashTint.classList.remove("active"); ui.surgeTint.classList.remove("active");
   ui.anomalyTint.classList.remove("wormhole", "blackhole");
 
@@ -188,6 +197,11 @@ const actions = {
     const p = currentPhase();
     if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) {
       engine.queueFlip();
+      if (tutActive && tutWaiting && tutStep === 1) {
+        tutWaiting = false; tutStep = 2; tutTimer = 1.2;
+        hud.showTutorialStep(-1, touchMode);
+        hud.triggerCallout("GRAVITY MASTERED!", "#35f0c8");
+      }
       sfx.flip(engine.surface() === 0, pipeline.player.position.x / 3);
       Platform.haptic(12); rumbleGamepad(0.15, 0.25, 50);
       engine.burstParticles(pipeline.player.position.x, pipeline.player.position.y, 0, 14, TRAIL_PALETTES[SaveStore.get().trail || 0], 4.5);
@@ -196,13 +210,23 @@ const actions = {
   setSurface(s) {
     const p = currentPhase();
     if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) {
-      engine.queueSetSurface(s); sfx.flip(s === 1, pipeline.player.position.x / 3); Platform.haptic(10);
+      engine.queueSetSurface(s);
+      if (tutActive && tutWaiting && tutStep === 1) {
+        tutWaiting = false; tutStep = 2; tutTimer = 1.2;
+        hud.showTutorialStep(-1, touchMode);
+        hud.triggerCallout("GRAVITY MASTERED!", "#35f0c8");
+      } sfx.flip(s === 1, pipeline.player.position.x / 3); Platform.haptic(10);
     }
   },
   move(d) {
     const p = currentPhase();
     if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) {
-      engine.queueMove(d); sfx.lane(pipeline.player.position.x / 3); Platform.haptic(8);
+      engine.queueMove(d);
+      if (tutActive && tutWaiting && tutStep === 0) {
+        tutWaiting = false; tutStep = 1; tutTimer = 1.5;
+        hud.showTutorialStep(-1, touchMode);
+        hud.triggerCallout("NICE DODGE!", "#38bdf8");
+      } sfx.lane(pipeline.player.position.x / 3); Platform.haptic(8);
     }
   },
   triggerSurge() { if (currentPhase() === PHASE.PLAYING) engine.queueSurge(); },
@@ -234,6 +258,7 @@ ui.lobbyHangarBtn.addEventListener("click", () => {
 ui.closeHangarBtn.addEventListener("click", () => {
   viewMode = "LOBBY";
   ui.hangarDrawer.classList.add("hidden");
+  tutActive = false; tutStep = -1; tutWaiting = false; hud.showTutorialStep(-1, touchMode);
   ui.lobbyRail.classList.remove("hidden");
 });
 ui.lobbySettingsBtn.addEventListener("click", () => {
@@ -286,8 +311,22 @@ ui.optsBtn.addEventListener("click", () => {
 });
 document.querySelector(".settings-tabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".tab-btn"); if (!btn) return;
-  for (const b of document.querySelectorAll(".settings-tabs .tab-btn")) b.classList.toggle("active", b === btn);
+  for (const b of document.querySelectorAll(".settings-tabs .tab-btn")) {
+    const active = b === btn;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  }
   for (const panel of document.querySelectorAll(".settings-panel")) panel.classList.toggle("hidden", panel.id !== `stab-${btn.dataset.tab}`);
+});
+ui.tutorialSkipBtn.addEventListener("click", () => {
+  tutActive = false; tutStep = -1; tutWaiting = false;
+  SaveStore.get().tutorialDone = true; SaveStore.save();
+  hud.showTutorialStep(-1, touchMode);
+});
+ui.replayTutorialBtn.addEventListener("click", () => {
+  SaveStore.get().tutorialDone = false; SaveStore.save();
+  ui.settingsOverlay.classList.add("hidden");
+  hud.triggerCallout("TUTORIAL ARMED FOR NEXT RUN!", "#00f5d4");
 });
 ui.advToggleBtn.addEventListener("click", () => {
   const open = ui.advPanel.classList.toggle("hidden");
@@ -353,7 +392,7 @@ async function initEngine() {
   } catch (_) {
     try { engine.enterMenu(); } catch (__) {}
   } finally {
-    ui.lobbyTag.textContent = engine.isWasm() ? `ODYSSEY v7.0 • C++20 WASM SIMD` : `ODYSSEY v7.0 • ${pipeline.getBackendLabel()}`;
+    ui.lobbyTag.textContent = engine.isWasm() ? `ODYSSEY v7.1 • C++20 WASM SIMD` : `ODYSSEY v7.1 • ${pipeline.getBackendLabel()}`;
     ui.lobbyLaunchBtn.disabled = false;
     ui.lobbyLaunchBtn.textContent = challengeReplay ? "WATCH REPLAY" : challengeSeed !== null ? "LAUNCH CHALLENGE" : hud.getLangPack().play;
     ui.start.disabled = false;
@@ -380,7 +419,28 @@ function stepSimulation(dt) {
     return;
   }
 
-  const ev = engine.step(dt);
+  let simDt = dt;
+  if (tutActive && viewMode === "PLAYING") {
+    if (tutWaiting && (tutStep === 0 || tutStep === 1)) {
+      simDt = dt * 0.22; // Subway Surfers bullet-time while awaiting swipe/tap!
+    } else if (tutTimer > 0) {
+      tutTimer -= dt;
+      if (tutTimer <= 0) {
+        tutWaiting = true;
+        hud.showTutorialStep(tutStep, touchMode);
+        if (tutStep === 2) tutTimer = 4.2; // Auto-complete orb hint after 4.2s if no orb yet
+      }
+    } else if (tutStep === 2 && tutWaiting) {
+      tutTimer -= dt;
+      if (tutTimer <= -4.2) {
+        tutActive = false; tutWaiting = false; tutStep = -1;
+        SaveStore.get().tutorialDone = true; SaveStore.save();
+        hud.showTutorialStep(-1, touchMode);
+        hud.triggerCallout("SYSTEMS ONLINE — GOOD LUCK!", "#35f0c8");
+      }
+    }
+  }
+  const ev = engine.step(simDt);
   const h = engine.hudFloat32();
   const phase = h[0] | 0, score = h[1] | 0, orbs = h[3] | 0, effSpeed = h[4], speedMult = h[5], combo = h[6] | 0;
   const shielded = h[8] > 0.5, slowT = h[9], slowPct = h[10] * 100, magT = h[11], magPct = h[12] * 100;
@@ -468,7 +528,15 @@ function stepSimulation(dt) {
       ghostRecording.push([Number((ghostRecording.length * 0.08).toFixed(2)), Number(px.toFixed(2)), Number(py.toFixed(2)), Number(roll.toFixed(2))]);
     }
     const pan = px / 3;
-    if (ev & EV.ORB) { sfx.orb(combo, pan); engine.burstParticles(px, py, 0, 22, ACCENT.orb, 6); }
+    if (ev & EV.ORB) {
+      sfx.orb(combo, pan); engine.burstParticles(px, py, 0, 22, ACCENT.orb, 6);
+      if (tutActive && tutStep === 2) {
+        tutActive = false; tutWaiting = false; tutStep = -1;
+        SaveStore.get().tutorialDone = true; SaveStore.save();
+        hud.showTutorialStep(-1, touchMode);
+        hud.triggerCallout("SYSTEMS ONLINE — GOOD LUCK!", "#35f0c8");
+      }
+    }
     if (ev & EV.HYPER_RING) { sfx.ringPass(pan); engine.burstParticles(px, py, 0, 34, ACCENT.hyperRing, 8); hud.triggerCallout("HYPER RING +150", "#00f5d4"); }
     if (ev & EV.SURGE_PICKUP) { sfx.powerup("surge"); engine.burstParticles(px, py, 0, 30, ACCENT.surgeCell, 7); hud.triggerCallout("SURGE CELL +45%", "#c084fc"); }
     if (ev & EV.SURGE_READY) { sfx.powerup("surge"); Platform.haptic([20, 20, 20]); hud.triggerCallout("QUANTUM SURGE READY!", "#00f5d4"); }
@@ -507,7 +575,7 @@ function stepSimulation(dt) {
     ui.anomalyBanner.classList.toggle("blackhole", aType === ANOMALY.BLACKHOLE);
     if (inActiveAnom) {
       ui.anomalyLabel.textContent = isBoss ? "SINGULARITY ESCAPE BOSS" : (aType === ANOMALY.BLACKHOLE ? "BLACK HOLE EVENT HORIZON" : "WORMHOLE RUSH 2X");
-      ui.anomalyBar.style.width = `${Math.round(aProg * 100)}%`;
+      ui.anomalyBar.style.transform = `scaleX(${Math.max(0, Math.min(1, aProg))})`;
     }
     ui.anomalyTint.classList.toggle("wormhole", inActiveAnom && aType === ANOMALY.WORMHOLE);
     ui.anomalyTint.classList.toggle("blackhole", inActiveAnom && aType === ANOMALY.BLACKHOLE);
@@ -515,20 +583,20 @@ function stepSimulation(dt) {
     const surgeReady = surgeMeter >= 0.999 && surgeT <= 0;
     ui.badgeSurge.classList.toggle("ready", surgeReady || surgeT > 0);
     ui.surgeLabel.textContent = surgeT > 0 ? "SURGE ACTIVE" : surgeReady ? "SURGE READY [E]" : `SURGE ${Math.round(surgeMeter * 100)}%`;
-    ui.barSurge.style.width = `${Math.min(100, surgeT > 0 ? surgePct : surgeMeter * 100)}%`;
+    ui.barSurge.style.transform = `scaleX(${Math.max(0, Math.min(1, surgeT > 0 ? surgePct / 100 : surgeMeter))})`;
     ui.surgeFab.classList.toggle("hidden", !surgeReady);
     ui.surgeTint.classList.toggle("active", surgeT > 0);
 
     ui.badgeShield.classList.toggle("hidden", !shielded);
     if (shielded) ui.shieldLabel.textContent = `AEGIS x${shieldCh}`;
     ui.badgeSlowMo.classList.toggle("hidden", slowT <= 0); ui.slowmoTint.classList.toggle("active", slowT > 0);
-    if (slowT > 0) ui.barSlowMo.style.width = `${Math.min(100, slowPct)}%`;
+    if (slowT > 0) ui.barSlowMo.style.transform = `scaleX(${Math.max(0, Math.min(1, slowPct / 100))})`;
     ui.badgeMagnet.classList.toggle("hidden", magT <= 0);
-    if (magT > 0) ui.barMagnet.style.width = `${Math.min(100, magPct)}%`;
+    if (magT > 0) ui.barMagnet.style.transform = `scaleX(${Math.max(0, Math.min(1, magPct / 100))})`;
     ui.badgeDash.classList.toggle("hidden", dashT <= 0); ui.dashTint.classList.toggle("active", dashT > 0);
-    if (dashT > 0) ui.barDash.style.width = `${Math.min(100, dashPct)}%`;
+    if (dashT > 0) ui.barDash.style.transform = `scaleX(${Math.max(0, Math.min(1, dashPct / 100))})`;
     ui.badgeDouble.classList.toggle("hidden", dblT <= 0);
-    if (dblT > 0) ui.barDouble.style.width = `${Math.min(100, dblPct)}%`;
+    if (dblT > 0) ui.barDouble.style.transform = `scaleX(${Math.max(0, Math.min(1, dblPct / 100))})`;
     ui.comboBadge.classList.toggle("hidden", combo < 2);
     if (combo >= 2) ui.comboText.textContent = `${combo}x STREAK`;
 

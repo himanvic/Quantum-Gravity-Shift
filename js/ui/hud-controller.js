@@ -54,6 +54,10 @@ export function createHudController({ sfx, engine, pipeline }) {
     drsToggleBtn: $("drsToggleBtn"), ghostToggleBtn: $("ghostToggleBtn"),
     motionToggleBtn: $("motionToggleBtn"), telemetryToggleBtn: $("telemetryToggleBtn"),
     swipeSlider: $("swipeSlider"), swipeVal: $("swipeVal"),
+    tutorialOverlay: $("tutorialOverlay"), tutorialBadge: $("tutorialBadge"),
+    tutorialTitle: $("tutorialTitle"), tutorialSub: $("tutorialSub"),
+    tutorialAnim: $("tutorialAnim"), tutorialSkipBtn: $("tutorialSkipBtn"),
+    replayTutorialBtn: $("replayTutorialBtn"),
   };
 
   let calloutTimer = 0;
@@ -108,7 +112,10 @@ export function createHudController({ sfx, engine, pipeline }) {
     ui.journeySectorName.textContent = `SECTOR ${sectorIdx + 1} • ${sec.name}`;
     ui.journeySectorName.style.color = sec.accent;
     const totalPct = Math.min(100, ((sectorIdx + sectorProg) / SECTORS.length) * 100);
-    ui.journeyShip.style.left = `${totalPct}%`;
+    ui.journeyShip.style.transform = `translate3d(${totalPct * 3.0}px, -50%, 0) rotate(45deg)`;
+    ui.journeyShip.style.left = "0px";
+    const trackW = ui.journeyBar.querySelector(".journey-track")?.clientWidth || 240;
+    ui.journeyShip.style.transform = `translate3d(${(totalPct / 100) * trackW}px, -50%, 0) rotate(45deg)`;
     const nodes = ui.journeyBar.querySelectorAll(".journey-node");
     nodes.forEach((n, i) => {
       n.classList.toggle("done", i < sectorIdx);
@@ -224,8 +231,40 @@ export function createHudController({ sfx, engine, pipeline }) {
     ui.telemetryPill.textContent = `${fps} FPS • ${eng} • DPR ${dpr} • DRS ${drs}%${th}`;
   }
 
+  function showTutorialStep(step, touchMode) {
+    if (step < 0) { ui.tutorialOverlay.classList.add("hidden"); return; }
+    ui.tutorialOverlay.classList.remove("hidden");
+    ui.tutorialAnim.className = "tut-anim";
+    if (step === 0) {
+      ui.tutorialBadge.textContent = "STEP 1 / 3 • STEERING";
+      if (Platform.isMobile) {
+        ui.tutorialTitle.textContent = touchMode === 2 ? "TAP ← OR → BUTTONS" : touchMode === 1 ? "TAP LEFT SIDE TO STEER" : "SWIPE LEFT OR RIGHT";
+        ui.tutorialSub.textContent = "Dodge incoming cyber-blocks";
+      } else {
+        ui.tutorialTitle.textContent = "PRESS ← / →  OR  A / D";
+        ui.tutorialSub.textContent = "Switch lanes to dodge hazards";
+      }
+      ui.tutorialAnim.classList.add("anim-swipe");
+    } else if (step === 1) {
+      ui.tutorialBadge.textContent = "STEP 2 / 3 • GRAVITY SHIFT";
+      if (Platform.isMobile) {
+        ui.tutorialTitle.textContent = touchMode === 2 ? "TAP FLIP BUTTON" : touchMode === 1 ? "TAP RIGHT SIDE TO FLIP" : "TAP SCREEN TO FLIP";
+        ui.tutorialSub.textContent = "Invert gravity between floor & ceiling";
+      } else {
+        ui.tutorialTitle.textContent = "PRESS SPACE TO FLIP";
+        ui.tutorialSub.textContent = "Snap between floor & ceiling instantly";
+      }
+      ui.tutorialAnim.classList.add("anim-tap");
+    } else {
+      ui.tutorialBadge.textContent = "STEP 3 / 3 • OVERDRIVE";
+      ui.tutorialTitle.textContent = "COLLECT GOLDEN ORBS";
+      ui.tutorialSub.textContent = "Fill your Surge meter to smash through hazards!";
+      ui.tutorialAnim.classList.add("anim-orb");
+    }
+  }
+
   return {
-    ui, getLangPack, triggerCallout, flashAnomaly, showModal, hideModal, buildGameOverSummary,
+    ui, getLangPack, showTutorialStep, triggerCallout, flashAnomaly, showModal, hideModal, buildGameOverSummary,
     setGameplayHudMode, updateJourneyBar, applyLanguage, syncSoundUI, refreshProgressionUI,
     syncTouchUI, syncPresetCards, syncDrsAndTelemetryUI, syncGhostUI, updateTelemetry,
   };

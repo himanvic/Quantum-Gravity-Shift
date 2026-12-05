@@ -61,7 +61,3 @@ An adventure-driven 3D gravity-flipping sci-fi runner powered by a deterministic
   - Redesigned **Settings** with visual mini-diagrams for Swipe/Split/D-Pad, human-friendly **Graphics Preset Cards** (`Battery Saver / Balanced HD / 120Hz Pro`), and subtle UI hover/click micro-audio ticks.
 - **GitHub Actions CI & Security Fixes**:
   - Fixed Playwright CI resolution (`npm install --no-save playwright`), removed `upgrade-insecure-requests` from the `<meta>` CSP for localhost smoke testing (kept in `_headers` for HTTPS), and added an inline SVG favicon for zero console errors.
-
-## GitHub Pages Setup
-
-In your repository **Settings → Pages → Source**, select **GitHub Actions** so the compiled C++20/WASM SIMD `dist/` bundle deploys automatically.

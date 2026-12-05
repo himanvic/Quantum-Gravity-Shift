@@ -1,4 +1,4 @@
-name: Build, Verify & Deploy Quantum Shift v7.0 Odyssey
+name: Build, Verify & Deploy Quantum Shift v7.1 Odyssey
 on:
   push:
     branches: [main]

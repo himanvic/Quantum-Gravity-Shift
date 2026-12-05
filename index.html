@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'sha256-Q6oNRfFp0d049Noh3nciqjwAeEt65lW5yauN8tQydys='; style-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#060918" />
@@ -11,10 +11,10 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin="anonymous" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><rect width='128' height='128' rx='28' fill='%23060918'/><circle cx='64' cy='64' r='44' fill='none' stroke='%2300f5d4' stroke-width='7'/><polygon points='64,24 98,64 64,104 30,64' fill='none' stroke='%2338bdf8' stroke-width='7'/></svg>" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="Quantum Shift v7.0 Odyssey — 3D Orbital Launch Bay, 4 Adventure Sectors, Split-Gate Route Choices, C++20/WASM SIMD &amp; Kawase Bloom." />
-    <title>QUANTUM SHIFT v7.0 — ODYSSEY</title>
+    <meta name="description" content="Quantum Shift v7.1 Odyssey — 3D Orbital Launch Bay, 4 Adventure Sectors, Split-Gate Route Choices, C++20/WASM SIMD &amp; Kawase Bloom." />
+    <title>QUANTUM SHIFT v7.1 — ODYSSEY</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="css/style.css?v=7.0" />
+    <link rel="stylesheet" href="css/style.css?v=7.1" />
     <script type="importmap">
       {
         "imports": {
@@ -23,7 +23,7 @@
         }
       }
     </script>
-    <script type="module" src="js/app.js?v=7.0"></script>
+    <script type="module" src="js/app.js?v=7.1"></script>
   </head>
   <body>
     <main id="viewport-container">
@@ -36,7 +36,7 @@
       <div class="anomaly-flash" id="anomalyFlash" aria-hidden="true"></div>
       <div class="countdown-banner hidden" id="countdownBanner" aria-live="polite"></div>
 
-      <!-- v7.0 Odyssey Journey Progress Line (Visible during active run) -->
+      <!-- v7.1 Odyssey Journey Progress Line (Visible during active run) -->
       <div class="journey-bar hidden" id="journeyBar" aria-hidden="true">
         <div class="journey-header">
           <span class="journey-sector" id="journeySectorName">SECTOR 1 &bull; ORBITAL DOCKYARD</span>
@@ -51,7 +51,7 @@
         </div>
       </div>
 
-      <!-- v7.0 Split-Gate Route Choice Signpost -->
+      <!-- v7.1 Split-Gate Route Choice Signpost -->
       <div class="split-banner hidden" id="splitBanner" aria-live="polite">
         <div class="split-opt risk"><span>&larr; LEFT LANE</span><strong>2X WARP + SURGE</strong></div>
         <div class="split-sep">CHOOSE ROUTE</div>
@@ -140,7 +140,7 @@
           </div>
         </div>
 
-        <div class="hud-sub">
+        <div class="hud-sub hide-in-lobby">
           <div class="powerup-rack" id="powerupRack">
             <div class="powerup-badge surge" id="badgeSurge">
               <span class="pu-dot"></span>
@@ -159,9 +159,24 @@
 
       <div class="floating-callout" id="floatingCallout" aria-live="polite"></div>
 
-      <!-- v7.0 LEFT-ALIGNED FLOATING LOBBY RAIL (Leaves 70% screen open to live 3D Orbital Launch Bay!) -->
+      <!-- v7.1 Subway Surfers-Style Interactive First-Run Tutorial Overlay -->
+      <div class="tutorial-overlay hidden" id="tutorialOverlay" aria-live="assertive">
+        <div class="tut-card">
+          <span class="tut-badge" id="tutorialBadge">STEP 1 / 3</span>
+          <div class="tut-anim anim-swipe" id="tutorialAnim" aria-hidden="true">
+            <span class="tut-arrow left">&larr;</span>
+            <span class="tut-dot"></span>
+            <span class="tut-arrow right">&rarr;</span>
+          </div>
+          <div class="tut-title" id="tutorialTitle">SWIPE LEFT OR RIGHT</div>
+          <div class="tut-sub" id="tutorialSub">Dodge incoming cyber-blocks</div>
+          <button type="button" class="tut-skip" id="tutorialSkipBtn">SKIP TUTORIAL</button>
+        </div>
+      </div>
+
+      <!-- v7.1 LEFT-ALIGNED FLOATING LOBBY RAIL (Leaves 70% screen open to live 3D Orbital Launch Bay!) -->
       <aside class="lobby-rail" id="lobbyRail" aria-label="Launch Bay Menu">
-        <div class="rail-eyebrow" id="lobbyTag">ODYSSEY v7.0 &bull; INITIALIZING</div>
+        <div class="rail-eyebrow" id="lobbyTag">ODYSSEY v7.1 &bull; INITIALIZING</div>
         <h1 class="rail-title">QUANTUM SHIFT</h1>
         <p class="rail-desc" id="lobbyDesc">Launch from the Orbital Dockyard, choose warp shortcuts or repair conduits, and conquer 4 sci-fi sectors.</p>
 
@@ -196,7 +211,7 @@
         </div>
       </aside>
 
-      <!-- v7.0 LIVE 3D HANGAR DRAWER (Docked left so you inspect your 3D ship live on the right!) -->
+      <!-- v7.1 LIVE 3D HANGAR DRAWER (Docked left so you inspect your 3D ship live on the right!) -->
       <aside class="hangar-drawer hidden" id="hangarDrawer" aria-label="Starfighter Hangar">
         <div class="drawer-head">
           <div>
@@ -267,16 +282,16 @@
         </div>
       </div>
 
-      <!-- v7.0 REDESIGNED SETTINGS & PILOT LOG OVERLAY -->
+      <!-- v7.1 REDESIGNED SETTINGS & PILOT LOG OVERLAY -->
       <div class="modal-overlay hidden" id="settingsOverlay">
         <div class="modal-card opts-card">
           <div class="tab-bar settings-tabs" role="tablist">
-            <button type="button" class="tab-btn active" data-tab="controls">CONTROLS</button>
-            <button type="button" class="tab-btn" data-tab="graphics">GRAPHICS</button>
-            <button type="button" class="tab-btn" data-tab="history">PILOT LOG</button>
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="stab-controls" data-tab="controls">CONTROLS</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="stab-graphics" data-tab="graphics">GRAPHICS</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="stab-history" data-tab="history">PILOT LOG</button>
           </div>
 
-          <div class="settings-panel" id="stab-controls">
+          <div class="settings-panel" role="tabpanel" id="stab-controls">
             <span class="opt-label">TOUCH &amp; MOBILE LAYOUT</span>
             <div class="touch-cards" id="touchModePills">
               <button type="button" class="touch-card active" data-mode="0">
@@ -298,7 +313,7 @@
             <div class="opts-list">
               <div class="opt-row col">
                 <div class="opt-subhead"><span class="opt-label">SWIPE SENSITIVITY</span><span class="opt-val" id="swipeVal">34px</span></div>
-                <input type="range" id="swipeSlider" class="volume-slider" min="18" max="72" value="34" />
+                <input type="range" id="swipeSlider" class="volume-slider" min="18" max="72" value="34" aria-label="Swipe Sensitivity" />
               </div>
               <div class="opt-row">
                 <span class="opt-label">LANGUAGE</span>
@@ -317,10 +332,14 @@
                 <span class="opt-label">GHOST RACER</span>
                 <button type="button" class="opt-toggle active" id="ghostToggleBtn">BEST RUN GHOST: ON</button>
               </div>
+              <div class="opt-row">
+                <span class="opt-label">FLIGHT TUTORIAL</span>
+                <button type="button" class="opt-toggle" id="replayTutorialBtn">REPLAY TUTORIAL</button>
+              </div>
             </div>
           </div>
 
-          <div class="settings-panel hidden" id="stab-graphics">
+          <div class="settings-panel hidden" role="tabpanel" id="stab-graphics">
             <span class="opt-label">VISUAL PERFORMANCE PRESET</span>
             <div class="preset-cards" id="presetCards">
               <button type="button" class="preset-card" data-tier="0">
@@ -349,7 +368,7 @@
             </div>
           </div>
 
-          <div class="settings-panel hidden" id="stab-history">
+          <div class="settings-panel hidden" role="tabpanel" id="stab-history">
             <div class="life-stats" id="lifeStats"></div>
             <div class="history-list" id="historyList"></div>
           </div>
