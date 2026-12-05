@@ -1,7 +1,16 @@
 import * as THREE from "three";
 import {
-  ACCENT, ANOMALY, APHASE, SECTORS, MAX_DEBRIS, MAX_INST, MAX_PARTICLES, MAX_STREAKS,
-  Platform, TIER_CONFIG, computeOptimalPixelRatio
+  ACCENT,
+  ANOMALY,
+  APHASE,
+  SECTORS,
+  MAX_DEBRIS,
+  MAX_INST,
+  MAX_PARTICLES,
+  MAX_STREAKS,
+  Platform,
+  TIER_CONFIG,
+  computeOptimalPixelRatio,
 } from "../core/constants.js";
 import { createTunnelFx } from "./tunnel-fx.js";
 
@@ -15,7 +24,11 @@ class KawaseBloomPipeline {
     this.strength = 0.58;
     this.chromaAmount = 0.0012;
 
-    const opts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType };
+    const opts = {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      type: THREE.HalfFloatType,
+    };
     this.rtScene = new THREE.WebGLRenderTarget(1, 1, opts);
     this.rtDown1 = new THREE.WebGLRenderTarget(1, 1, opts);
     this.rtDown2 = new THREE.WebGLRenderTarget(1, 1, opts);
@@ -24,7 +37,11 @@ class KawaseBloomPipeline {
     this.quadGeo = new THREE.PlaneGeometry(2, 2);
 
     this.downMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) }, uThresh: { value: 0.62 } },
+      uniforms: {
+        tDiffuse: { value: null },
+        uTexel: { value: new THREE.Vector2(1, 1) },
+        uThresh: { value: 0.62 },
+      },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uTexel; uniform float uThresh; varying vec2 vUv;
         vec3 sampleSoft(vec2 uv){
@@ -43,7 +60,10 @@ class KawaseBloomPipeline {
     });
 
     this.blurMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) } },
+      uniforms: {
+        tDiffuse: { value: null },
+        uTexel: { value: new THREE.Vector2(1, 1) },
+      },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uTexel; varying vec2 vUv;
         void main(){
@@ -128,10 +148,19 @@ export function createScenePipeline(canvas, box) {
   let renderer = null;
   let backendLabel = "WebGL2";
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: !Platform.isMobile, alpha: false, stencil: false, powerPreference: "high-performance" });
-    if (typeof navigator !== "undefined" && navigator.gpu) backendLabel = "WebGL2+Kawase";
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !Platform.isMobile,
+      alpha: false,
+      stencil: false,
+      powerPreference: "high-performance",
+    });
+    if (typeof navigator !== "undefined" && navigator.gpu)
+      backendLabel = "WebGL2+Kawase";
   } catch (_) {
-    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false }); } catch (__) {}
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+    } catch (__) {}
   }
 
   const scene = new THREE.Scene();
@@ -139,38 +168,66 @@ export function createScenePipeline(canvas, box) {
   scene.background = bgColorObj;
   scene.fog = new THREE.FogExp2(SECTORS[0].bg, 0.0145);
 
-  const cam = new THREE.PerspectiveCamera(72, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 180);
+  const cam = new THREE.PerspectiveCamera(
+    72,
+    window.innerWidth / Math.max(1, window.innerHeight),
+    0.1,
+    180,
+  );
 
   if (renderer) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = Platform.isMobile ? 1.24 : 1.18;
     // Defer heavy PMREM IBL bake off critical boot path on desktop; mobile uses zero-cost HemisphereLight!
     if (!Platform.isMobile) {
-      const schedule = window.requestIdleCallback || ((cb) => setTimeout(cb, 250));
+      const schedule =
+        window.requestIdleCallback || ((cb) => setTimeout(cb, 250));
       schedule(async () => {
         try {
-          const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
+          const { RoomEnvironment } =
+            await import("three/addons/environments/RoomEnvironment.js");
           const pmrem = new THREE.PMREMGenerator(renderer);
-          scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+          scene.environment = pmrem.fromScene(
+            new RoomEnvironment(),
+            0.04,
+          ).texture;
           pmrem.dispose();
         } catch (_) {}
       });
     }
   }
 
-  scene.add(new THREE.HemisphereLight(0xc4b5fd, 0x0b1530, Platform.isMobile ? 1.15 : 0.72));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15); keyLight.position.set(4, 10, 8); scene.add(keyLight);
-  const thrusterLight = new THREE.PointLight(0x35f0c8, 3.8, 16, 1.6); scene.add(thrusterLight);
-  const impactLight = new THREE.PointLight(0xff3d7f, 0, 22, 1.5); scene.add(impactLight);
+  scene.add(
+    new THREE.HemisphereLight(
+      0xc4b5fd,
+      0x0b1530,
+      Platform.isMobile ? 1.15 : 0.72,
+    ),
+  );
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+  keyLight.position.set(4, 10, 8);
+  scene.add(keyLight);
+  const thrusterLight = new THREE.PointLight(0x35f0c8, 3.8, 16, 1.6);
+  scene.add(thrusterLight);
+  const impactLight = new THREE.PointLight(0xff3d7f, 0, 22, 1.5);
+  scene.add(impactLight);
 
   const tunnelFx = createTunnelFx(scene);
-  let kawase = (renderer && !Platform.isMobile) ? new KawaseBloomPipeline(renderer, scene, cam) : null;
+  let kawase =
+    renderer && !Platform.isMobile
+      ? new KawaseBloomPipeline(renderer, scene, cam)
+      : null;
 
   // Speed streaks & SIMD particles (buffers fed directly from C++20 WASM SIMD)
   const sg = new THREE.BufferGeometry();
   const streakPos = new Float32Array(MAX_STREAKS * 3);
   sg.setAttribute("position", new THREE.BufferAttribute(streakPos, 3));
-  const streakMat = new THREE.PointsMaterial({ color: SECTORS[0].streak, size: 0.14, transparent: true, opacity: 0.72 });
+  const streakMat = new THREE.PointsMaterial({
+    color: SECTORS[0].streak,
+    size: 0.14,
+    transparent: true,
+    opacity: 0.72,
+  });
   scene.add(new THREE.Points(sg, streakMat));
 
   const pg = new THREE.BufferGeometry();
@@ -178,69 +235,216 @@ export function createScenePipeline(canvas, box) {
   const particleCol = new Float32Array(MAX_PARTICLES * 3);
   pg.setAttribute("position", new THREE.BufferAttribute(particlePos, 3));
   pg.setAttribute("color", new THREE.BufferAttribute(particleCol, 3));
-  scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.22, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
+  scene.add(
+    new THREE.Points(
+      pg,
+      new THREE.PointsMaterial({
+        size: 0.22,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    ),
+  );
 
   // Multi-Part Starfighter Craft
-  const player = new THREE.Group(); scene.add(player);
+  const player = new THREE.Group();
+  scene.add(player);
   const chassisGeos = [
     new THREE.ConeGeometry(0.32, 1.28, 6),
     new THREE.ConeGeometry(0.46, 1.18, 4),
     new THREE.TorusKnotGeometry(0.26, 0.085, 40, 8),
   ];
-  const playerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x0f5c4e, emissiveIntensity: 0.55, metalness: 0.82, roughness: 0.18 });
-  const wingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x164e63, emissiveIntensity: 0.45, metalness: 0.88, roughness: 0.22 });
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x020617, emissive: 0x35f0c8, emissiveIntensity: 0.35, metalness: 0.95, roughness: 0.08 });
-  const thrusterMat = new THREE.MeshBasicMaterial({ color: 0x35f0c8, transparent: true, opacity: 0.92 });
+  const playerMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    emissive: 0x0f5c4e,
+    emissiveIntensity: 0.55,
+    metalness: 0.82,
+    roughness: 0.18,
+  });
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    emissive: 0x164e63,
+    emissiveIntensity: 0.45,
+    metalness: 0.88,
+    roughness: 0.22,
+  });
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0x020617,
+    emissive: 0x35f0c8,
+    emissiveIntensity: 0.35,
+    metalness: 0.95,
+    roughness: 0.08,
+  });
+  const thrusterMat = new THREE.MeshBasicMaterial({
+    color: 0x35f0c8,
+    transparent: true,
+    opacity: 0.92,
+  });
 
   const coreMesh = new THREE.Mesh(chassisGeos[0], playerMat);
   coreMesh.rotation.x = -Math.PI / 2;
-  const coreEdge = new THREE.LineSegments(new THREE.EdgesGeometry(chassisGeos[0]), new THREE.LineBasicMaterial({ color: ACCENT.player, transparent: true, opacity: 0.75 }));
+  const coreEdge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(chassisGeos[0]),
+    new THREE.LineBasicMaterial({
+      color: ACCENT.player,
+      transparent: true,
+      opacity: 0.75,
+    }),
+  );
   coreEdge.rotation.copy(coreMesh.rotation);
-  const wingsMesh = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.52), wingMat); wingsMesh.position.set(0, -0.02, 0.18);
-  const canopyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), canopyMat);
-  canopyMesh.scale.set(0.85, 0.65, 1.6); canopyMesh.position.set(0, 0.14, -0.05);
+  const wingsMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.06, 0.52),
+    wingMat,
+  );
+  wingsMesh.position.set(0, -0.02, 0.18);
+  const canopyMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 12, 10),
+    canopyMat,
+  );
+  canopyMesh.scale.set(0.85, 0.65, 1.6);
+  canopyMesh.position.set(0, 0.14, -0.05);
   const thrusterGeo = new THREE.ConeGeometry(0.11, 0.55, 10);
-  const thrusterL = new THREE.Mesh(thrusterGeo, thrusterMat); thrusterL.rotation.x = Math.PI / 2; thrusterL.position.set(-0.22, -0.02, 0.66);
-  const thrusterR = new THREE.Mesh(thrusterGeo, thrusterMat); thrusterR.rotation.x = Math.PI / 2; thrusterR.position.set(0.22, -0.02, 0.66);
+  const thrusterL = new THREE.Mesh(thrusterGeo, thrusterMat);
+  thrusterL.rotation.x = Math.PI / 2;
+  thrusterL.position.set(-0.22, -0.02, 0.66);
+  const thrusterR = new THREE.Mesh(thrusterGeo, thrusterMat);
+  thrusterR.rotation.x = Math.PI / 2;
+  thrusterR.position.set(0.22, -0.02, 0.66);
   player.add(coreMesh, coreEdge, wingsMesh, canopyMesh, thrusterL, thrusterR);
 
-  const shieldBubble = new THREE.Mesh(new THREE.IcosahedronGeometry(0.76, 1), new THREE.MeshBasicMaterial({ color: ACCENT.shield, wireframe: true, transparent: true, opacity: 0.55 }));
-  shieldBubble.visible = false; player.add(shieldBubble);
-  const reticle = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.48, 28), new THREE.MeshBasicMaterial({ color: ACCENT.player, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
-  reticle.rotation.x = -Math.PI / 2; scene.add(reticle);
-  const ghostMesh = new THREE.Mesh(chassisGeos[0], new THREE.MeshBasicMaterial({ color: ACCENT.ghost, wireframe: true, transparent: true, opacity: 0.48 }));
-  ghostMesh.rotation.x = -Math.PI / 2; ghostMesh.visible = false; scene.add(ghostMesh);
+  const shieldBubble = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.76, 1),
+    new THREE.MeshBasicMaterial({
+      color: ACCENT.shield,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.55,
+    }),
+  );
+  shieldBubble.visible = false;
+  player.add(shieldBubble);
+  const reticle = new THREE.Mesh(
+    new THREE.RingGeometry(0.34, 0.48, 28),
+    new THREE.MeshBasicMaterial({
+      color: ACCENT.player,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+    }),
+  );
+  reticle.rotation.x = -Math.PI / 2;
+  scene.add(reticle);
+  const ghostMesh = new THREE.Mesh(
+    chassisGeos[0],
+    new THREE.MeshBasicMaterial({
+      color: ACCENT.ghost,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.48,
+    }),
+  );
+  ghostMesh.rotation.x = -Math.PI / 2;
+  ghostMesh.visible = false;
+  scene.add(ghostMesh);
 
   // Shatter Debris InstancedMesh (64 shards, matrices packed directly in C++20)
   const debrisInst = new THREE.InstancedMesh(
     new THREE.TetrahedronGeometry(0.22, 0),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x331122, metalness: 0.7, roughness: 0.25 }),
-    MAX_DEBRIS
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x331122,
+      metalness: 0.7,
+      roughness: 0.25,
+    }),
+    MAX_DEBRIS,
   );
-  debrisInst.count = MAX_DEBRIS; debrisInst.frustumCulled = false;
-  debrisInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DEBRIS * 3), 3);
+  debrisInst.count = MAX_DEBRIS;
+  debrisInst.frustumCulled = false;
+  debrisInst.instanceColor = new THREE.InstancedBufferAttribute(
+    new Float32Array(MAX_DEBRIS * 3),
+    3,
+  );
   scene.add(debrisInst);
 
   // GPU Instanced Item Batches (<= 5 draw calls total, direct Float32Array.set from C++20!)
   const makeInst = (geo, mat, withColor = true) => {
     const im = new THREE.InstancedMesh(geo, mat, MAX_INST);
-    im.count = 0; im.frustumCulled = false;
-    if (withColor) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_INST * 3), 3);
+    im.count = 0;
+    im.frustumCulled = false;
+    if (withColor)
+      im.instanceColor = new THREE.InstancedBufferAttribute(
+        new Float32Array(MAX_INST * 3),
+        3,
+      );
     scene.add(im);
     return im;
   };
-  const blockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x450a26, emissiveIntensity: 0.8, metalness: 0.62, roughness: 0.28 });
-  const instBlocks = makeInst(new THREE.BoxGeometry(1.5, 1.5, 1.25), blockMat, true);
-  const instLasers = makeInst(new THREE.BoxGeometry(1.75, 1.55, 0.38), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x881337, transparent: true, opacity: 0.85 }), true);
-  const instOrbs = makeInst(new THREE.OctahedronGeometry(0.38, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x664400, roughness: 0.2 }), true);
-  const instRings = makeInst(new THREE.TorusGeometry(0.62, 0.09, 10, 24), new THREE.MeshBasicMaterial({ color: ACCENT.hyperRing }), false);
-  const instEnemies = makeInst(new THREE.OctahedronGeometry(0.72, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x7c1d0a, emissiveIntensity: 1.05, metalness: 0.72, roughness: 0.22 }), true);
-  const instBolts = makeInst(new THREE.BoxGeometry(0.18, 0.18, 1.35), new THREE.MeshBasicMaterial({ color: 0xffffff }), true);
+  const blockMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0x450a26,
+    emissiveIntensity: 0.8,
+    metalness: 0.62,
+    roughness: 0.28,
+  });
+  const instBlocks = makeInst(
+    new THREE.BoxGeometry(1.5, 1.5, 1.25),
+    blockMat,
+    true,
+  );
+  const instLasers = makeInst(
+    new THREE.BoxGeometry(1.75, 1.55, 0.38),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x881337,
+      transparent: true,
+      opacity: 0.85,
+    }),
+    true,
+  );
+  const instOrbs = makeInst(
+    new THREE.OctahedronGeometry(0.38, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x664400,
+      roughness: 0.2,
+    }),
+    true,
+  );
+  const instRings = makeInst(
+    new THREE.TorusGeometry(0.62, 0.09, 10, 24),
+    new THREE.MeshBasicMaterial({ color: ACCENT.hyperRing }),
+    false,
+  );
+  const instEnemies = makeInst(
+    new THREE.OctahedronGeometry(0.72, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x7c1d0a,
+      emissiveIntensity: 1.05,
+      metalness: 0.72,
+      roughness: 0.22,
+    }),
+    true,
+  );
+  const instBolts = makeInst(
+    new THREE.BoxGeometry(0.18, 0.18, 1.35),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    true,
+  );
 
   // 3D Target-Lock Diamond Reticle (snaps onto auto-locked enemy/boss core!)
   const lockReticle = new THREE.Mesh(
     new THREE.RingGeometry(0.85, 1.02, 4),
-    new THREE.MeshBasicMaterial({ color: 0x00f5d4, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthTest: false })
+    new THREE.MeshBasicMaterial({
+      color: 0x00f5d4,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      depthTest: false,
+    }),
   );
   lockReticle.visible = false;
   lockReticle.renderOrder = 10;
@@ -283,7 +487,8 @@ export function createScenePipeline(canvas, box) {
   }
 
   function resize(onAspect) {
-    const w = Math.max(1, box.clientWidth), h = Math.max(1, box.clientHeight);
+    const w = Math.max(1, box.clientWidth),
+      h = Math.max(1, box.clientHeight);
     appliedPr = computeOptimalPixelRatio(w, h, activeTier, appliedDrs);
     if (renderer) {
       renderer.setPixelRatio(appliedPr);
@@ -301,8 +506,10 @@ export function createScenePipeline(canvas, box) {
     appliedBloomScale = Math.min(appliedBloomScale, cfg.bloomBase);
     pg.setDrawRange(0, cfg.particles);
     sg.setDrawRange(0, cfg.streaks);
-    if (!kawase && renderer && (!Platform.isMobile || activeTier >= 3)) kawase = new KawaseBloomPipeline(renderer, scene, cam);
-    if (kawase) kawase.strength = activeTier >= 3 ? 0.68 : activeTier === 2 ? 0.54 : 0.36;
+    if (!kawase && renderer && (!Platform.isMobile || activeTier >= 3))
+      kawase = new KawaseBloomPipeline(renderer, scene, cam);
+    if (kawase)
+      kawase.strength = activeTier >= 3 ? 0.68 : activeTier === 2 ? 0.54 : 0.36;
     resize();
     return activeTier;
   }
@@ -375,15 +582,23 @@ export function createScenePipeline(canvas, box) {
     }
   }
 
-  const cFrom = new THREE.Color(), cTo = new THREE.Color();
+  const cFrom = new THREE.Color(),
+    cTo = new THREE.Color();
   function applyBiome(sectorIdx, dt, anomalyType, anomalyPhase) {
     const cur = SECTORS[sectorIdx % SECTORS.length];
     const rate = Math.min(1, dt * 2.4);
     cTo.setHex(cur.bg);
-    if (anomalyPhase === APHASE.ACTIVE && anomalyType === ANOMALY.BLACKHOLE) cTo.setHex(0x050108);
+    if (anomalyPhase === APHASE.ACTIVE && anomalyType === ANOMALY.BLACKHOLE)
+      cTo.setHex(0x050108);
     bgColorObj.lerp(cTo, rate);
     scene.fog.color.copy(bgColorObj);
-    cTo.setHex(anomalyPhase === APHASE.ACTIVE ? (anomalyType === ANOMALY.WORMHOLE ? 0x00f5d4 : 0xff8a3d) : cur.line);
+    cTo.setHex(
+      anomalyPhase === APHASE.ACTIVE
+        ? anomalyType === ANOMALY.WORMHOLE
+          ? 0x00f5d4
+          : 0xff8a3d
+        : cur.line,
+    );
     tunnelFx.tunnelColor.lerp(cTo, rate);
     cTo.setHex(cur.floor);
     for (const fm of tunnelFx.floorMats) fm.color.lerp(cTo, rate);
@@ -394,7 +609,9 @@ export function createScenePipeline(canvas, box) {
 
   function renderFrame(chromaAmount) {
     // Crisp direct canvas rendering on mobile Battery/Balanced (zero FBO blur, -3 GPU passes/frame!)
-    const usePost = Boolean(kawase) && (Platform.isMobile ? activeTier >= 3 : activeTier >= 1);
+    const usePost =
+      Boolean(kawase) &&
+      (Platform.isMobile ? activeTier >= 3 : activeTier >= 1);
     if (usePost) {
       kawase.chromaAmount = chromaAmount;
       kawase.render();
@@ -404,10 +621,30 @@ export function createScenePipeline(canvas, box) {
   }
 
   return {
-    renderer, scene, cam, player, coreMesh, coreEdge, thrusterL, thrusterR, thrusterMat,
-    thrusterLight, impactLight, shieldBubble, reticle, ghostMesh, tunnelFx,
-    applyChassisSkin, applyQualityTier, setDynamicScaling, resize,
-    syncDirectInstances, syncVfxBuffers, applyBiome, renderFrame,
+    renderer,
+    scene,
+    cam,
+    player,
+    coreMesh,
+    coreEdge,
+    thrusterL,
+    thrusterR,
+    thrusterMat,
+    thrusterLight,
+    impactLight,
+    shieldBubble,
+    reticle,
+    lockReticle,
+    ghostMesh,
+    tunnelFx,
+    applyChassisSkin,
+    applyQualityTier,
+    setDynamicScaling,
+    resize,
+    syncDirectInstances,
+    syncVfxBuffers,
+    applyBiome,
+    renderFrame,
     getActiveTier: () => activeTier,
     getAppliedDrs: () => appliedDrs,
     getAppliedPr: () => appliedPr,
