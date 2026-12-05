@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {
-  ACCENT, ANOMALY, APHASE, BIOMES, MAX_DEBRIS, MAX_INST, MAX_PARTICLES, MAX_STREAKS,
+  ACCENT, ANOMALY, APHASE, SECTORS, MAX_DEBRIS, MAX_INST, MAX_PARTICLES, MAX_STREAKS,
   Platform, TIER_CONFIG, computeOptimalPixelRatio
 } from "../core/constants.js";
 import { createTunnelFx } from "./tunnel-fx.js";
@@ -136,9 +136,9 @@ export function createScenePipeline(canvas, box) {
   }
 
   const scene = new THREE.Scene();
-  const bgColorObj = new THREE.Color(BIOMES[0].bg);
+  const bgColorObj = new THREE.Color(SECTORS[0].bg);
   scene.background = bgColorObj;
-  scene.fog = new THREE.FogExp2(BIOMES[0].bg, 0.0145);
+  scene.fog = new THREE.FogExp2(SECTORS[0].bg, 0.0145);
 
   const cam = new THREE.PerspectiveCamera(72, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 180);
 
@@ -164,7 +164,7 @@ export function createScenePipeline(canvas, box) {
   const sg = new THREE.BufferGeometry();
   const streakPos = new Float32Array(MAX_STREAKS * 3);
   sg.setAttribute("position", new THREE.BufferAttribute(streakPos, 3));
-  const streakMat = new THREE.PointsMaterial({ color: BIOMES[0].streak, size: 0.14, transparent: true, opacity: 0.72 });
+  const streakMat = new THREE.PointsMaterial({ color: SECTORS[0].streak, size: 0.14, transparent: true, opacity: 0.72 });
   scene.add(new THREE.Points(sg, streakMat));
 
   const pg = new THREE.BufferGeometry();
@@ -232,7 +232,7 @@ export function createScenePipeline(canvas, box) {
   // Async OffscreenCanvas PBR Texture Worker (zero cold-boot main-thread stall!)
   if (typeof Worker !== "undefined") {
     try {
-      const worker = new Worker("./js/render/texture-worker.js?v=6.0");
+      const worker = new Worker("./js/render/texture-worker.js?v=7.0");
       worker.onmessage = (e) => {
         if (e.data && e.data.ok) {
           tunnelFx.applyBakedTextures(e.data.trackMap, e.data.trackRough);
@@ -344,15 +344,20 @@ export function createScenePipeline(canvas, box) {
   }
 
   const cFrom = new THREE.Color(), cTo = new THREE.Color();
-  function applyBiome(biomeIdx, blend, anomalyType, anomalyPhase) {
-    const cur = BIOMES[biomeIdx % BIOMES.length], prev = BIOMES[(biomeIdx + BIOMES.length - 1) % BIOMES.length];
-    cFrom.setHex(prev.bg); cTo.setHex(cur.bg); bgColorObj.copy(cFrom).lerp(cTo, blend);
-    if (anomalyPhase === APHASE.ACTIVE && anomalyType === ANOMALY.BLACKHOLE) bgColorObj.lerp(cTo.setHex(0x050108), 0.75);
+  function applyBiome(sectorIdx, dt, anomalyType, anomalyPhase) {
+    const cur = SECTORS[sectorIdx % SECTORS.length];
+    const rate = Math.min(1, dt * 2.4);
+    cTo.setHex(cur.bg);
+    if (anomalyPhase === APHASE.ACTIVE && anomalyType === ANOMALY.BLACKHOLE) cTo.setHex(0x050108);
+    bgColorObj.lerp(cTo, rate);
     scene.fog.color.copy(bgColorObj);
-    cFrom.setHex(prev.line); cTo.setHex(cur.line); tunnelFx.tunnelColor.copy(cFrom).lerp(cTo, blend);
-    if (anomalyPhase === APHASE.ACTIVE) tunnelFx.tunnelColor.lerp(cTo.setHex(anomalyType === ANOMALY.WORMHOLE ? 0x00f5d4 : 0xff8a3d), 0.72);
-    cFrom.setHex(prev.floor); cTo.setHex(cur.floor); for (const fm of tunnelFx.floorMats) fm.color.copy(cFrom).lerp(cTo, blend);
-    cFrom.setHex(prev.streak); cTo.setHex(cur.streak); streakMat.color.copy(cFrom).lerp(cTo, blend);
+    cTo.setHex(anomalyPhase === APHASE.ACTIVE ? (anomalyType === ANOMALY.WORMHOLE ? 0x00f5d4 : 0xff8a3d) : cur.line);
+    tunnelFx.tunnelColor.lerp(cTo, rate);
+    cTo.setHex(cur.floor);
+    for (const fm of tunnelFx.floorMats) fm.color.lerp(cTo, rate);
+    cTo.setHex(cur.streak);
+    streakMat.color.lerp(cTo, rate);
+    tunnelFx.applySectorArchitecture(sectorIdx, dt);
   }
 
   function renderFrame(chromaAmount) {

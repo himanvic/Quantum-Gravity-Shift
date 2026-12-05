@@ -1,5 +1,5 @@
 {
-  "name": "Quantum Shift v6.0",
+  "name": "Quantum Shift v7.0 Odyssey",
   "short_name": "Quantum Shift",
   "description": "High-speed 3D gravity-flipping arcade runner powered by C++20/WASM SIMD, Half-Res Kawase Bloom, and AudioWorklet DSP.",
   "start_url": "./",

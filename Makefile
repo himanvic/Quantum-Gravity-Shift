@@ -31,7 +31,7 @@ dist: test bench wasm
 
 release: dist
 	@mkdir -p dist/release
-	@tar -czf dist/release/quantum-shift-v6.0-nextgen.tar.gz -C dist .nojekyll _headers index.html manifest.webmanifest sw.js css js
+	@tar -czf dist/release/quantum-shift-v7.0-odyssey.tar.gz -C dist .nojekyll _headers index.html manifest.webmanifest sw.js css js
 
 serve:
 	python3 -m http.server 8000

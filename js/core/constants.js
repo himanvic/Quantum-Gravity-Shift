@@ -46,7 +46,18 @@ export const EV = {
   HYPER_RING: 1 << 17, SURGE_PICKUP: 1 << 18, SMASH: 1 << 19,
   ANOMALY_TELEGRAPH: 1 << 20, ANOMALY_ENTER: 1 << 21, ANOMALY_COMPLETE: 1 << 22,
   BOSS_START: 1 << 23,
+  SECTOR_SHIFT: 1 << 24,
+  SPLIT_GATE_SPAWN: 1 << 25,
+  ROUTE_RISK: 1 << 26,
+  ROUTE_SAFE: 1 << 27,
 };
+
+export const SECTORS = [
+  { id: 0, name: "ORBITAL DOCKYARD", short: "DOCKYARD", sub: "OPEN SKY VIADUCT", bg: 0x060918, line: 0x38bdf8, floor: 0x0c2138, streak: 0xbae6fd, accent: "#38bdf8" },
+  { id: 1, name: "CYBER-TRENCH", short: "TRENCH", sub: "HIGH-SPEED CANYON", bg: 0x090414, line: 0xa98bff, floor: 0x201045, streak: 0xd9c8ff, accent: "#a98bff" },
+  { id: 2, name: "SOLAR CONDUIT", short: "SOLAR", sub: "LOW-GRAVITY PLASMA", bg: 0x180906, line: 0xff8a3d, floor: 0x3d180a, streak: 0xffd7ba, accent: "#ff8a3d" },
+  { id: 3, name: "SHATTERED VOID", short: "VOID", sub: "SINGULARITY FRONTIER", bg: 0x0d0410, line: 0xf43f5e, floor: 0x2a091b, streak: 0xfecdd3, accent: "#f43f5e" },
+];
 
 export const ACHIEVEMENTS = [
   { mask: 1 << 0, label: "FIRST ORB" }, { mask: 1 << 1, label: "10X STREAK" },
@@ -61,7 +72,7 @@ export const H = 4;
 export const LANE = 2;
 export const SPAWN_Z = -96;
 export const ITEM_STRIDE = 10;
-export const HUD_STRIDE = 58;
+export const HUD_STRIDE = 62;
 export const MAX_PARTICLES = 800;
 export const MAX_STREAKS = 224;
 export const MAX_DEBRIS = 64;

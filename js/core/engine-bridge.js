@@ -9,13 +9,13 @@ export function createEngineBridge() {
     let timer = null;
     try {
       const factoryMod = await Promise.race([
-        import("../qgs_core.js?v=6.0"),
+        import("../qgs_core.js?v=7.0"),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM timeout")), timeoutMs); }),
       ]);
       const createQGS = factoryMod?.default || window.createQGS;
       if (typeof createQGS !== "function") return false;
       const mod = await Promise.race([
-        createQGS({ locateFile: (path) => `./js/${path}?v=6.0` }),
+        createQGS({ locateFile: (path) => `./js/${path}?v=7.0` }),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM init timeout")), timeoutMs); }),
       ]);
       if (!mod || typeof mod._qgs_step !== "function" || !mod.HEAPF32 || typeof mod._qgs_pack_instances !== "function") {

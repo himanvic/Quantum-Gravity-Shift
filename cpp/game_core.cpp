@@ -103,6 +103,8 @@ void Game::reset(std::uint32_t seed) {
     camRoll_ = camRollVel_ = camBank_ = 0.0f;
     camFov_ = computeBaseFov();
     biomeBlend_ = 0.0f; biomeIndex_ = 0; lastMilestone_ = 0;
+    sectorIndex_ = 0; sectorsCleared_ = 0; sectorDist_ = 0.0f; sectorProgress_ = 0.0f;
+    splitGateActive_ = false; splitGateSpawnedForSector_ = false; splitGateZ_ = -120.0f;
 
     anomalyType_ = AnomalyType::None; anomalyPhase_ = AnomalyPhase::None;
     gauntletType_ = GauntletType::None; singularityBossActive_ = false;
@@ -877,9 +879,51 @@ unsigned Game::step(float rawDt) {
     else if (anomalyPhase_ == AnomalyPhase::Active) timeScale *= (anomalyType_ == AnomalyType::Wormhole) ? 1.45f : (singularityBossActive_ ? 1.38f : 1.30f);
 
     effSpeed_ = speed_ * timeScale; dist_ += effSpeed_ * dt;
+    // v7.0 Odyssey Sector Progression & Split-Gate Route Choice
+    sectorDist_ += effSpeed_ * dt;
+    sectorProgress_ = std::clamp(sectorDist_ / kSectorLength, 0.0f, 1.0f);
+    if (!splitGateSpawnedForSector_ && sectorProgress_ >= 0.86f && anomalyPhase_ == AnomalyPhase::None) {
+        splitGateSpawnedForSector_ = true;
+        splitGateActive_ = true;
+        splitGateZ_ = -92.0f;
+        events |= kSplitGateSpawn;
+    }
+    if (splitGateActive_) {
+        splitGateZ_ += effSpeed_ * dt;
+        if (splitGateZ_ >= 0.0f) {
+            splitGateActive_ = false;
+            splitGateZ_ = -120.0f;
+            if (lane_ == 0) {
+                // Left Gate: High-Risk Warp Shortcut (2x Score, +40% Surge, +250 pts)
+                bonusScore_ += 250;
+                doubleTimer_ = std::max(doubleTimer_, 5.5f);
+                addSurgeCharge(0.40f, events);
+                events |= kRouteRisk;
+            } else {
+                // Right/Center Gate: Aegis Repair Conduit (+1 Shield, +100 pts, brief invuln)
+                shieldCharges_ = std::min(maxShieldCharges(), shieldCharges_ + 1);
+                invulnTimer_ = std::max(invulnTimer_, 1.0f);
+                bonusScore_ += 100;
+                events |= kRouteSafe;
+            }
+            ++sectorsCleared_;
+            sectorIndex_ = (sectorIndex_ + 1) % kSectorCount;
+            sectorDist_ = 0.0f;
+            sectorProgress_ = 0.0f;
+            splitGateSpawnedForSector_ = false;
+            events |= kSectorShift;
+        }
+    } else if (sectorDist_ >= kSectorLength * 1.15f) {
+        ++sectorsCleared_;
+        sectorIndex_ = (sectorIndex_ + 1) % kSectorCount;
+        sectorDist_ = 0.0f;
+        sectorProgress_ = 0.0f;
+        splitGateSpawnedForSector_ = false;
+        events |= kSectorShift;
+    }
     tunnelScroll_ = std::fmod(tunnelScroll_ + effSpeed_ * dt, 4.0f);
 
-    const float flipResponsiveness = (anomalyPhase_ == AnomalyPhase::Active && anomalyType_ == AnomalyType::BlackHole) ? 13.5f : 17.5f;
+    const float flipResponsiveness = (anomalyPhase_ == AnomalyPhase::Active && anomalyType_ == AnomalyType::BlackHole) ? 13.5f : (sectorIndex_ == 2 ? 14.5f : 17.5f);
     px_ += ((lane_ - 1) * kLane - px_) * std::min(1.0f, dt * 20.0f);
     py_ += ((surface_ ? kHeight - 0.4f : 0.4f) - py_) * std::min(1.0f, dt * flipResponsiveness);
 
@@ -997,6 +1041,10 @@ int Game::packHudState() {
     packedHud_[47] = tunnelRoundness_; packedHud_[48] = tunnelBendX_; packedHud_[49] = tunnelBendY_; packedHud_[50] = tunnelTwist_;
     packedHud_[51] = portalGateZ_; packedHud_[52] = portalGateOpen_; packedHud_[53] = warpIntensity_;
     packedHud_[54] = bloomScale_; packedHud_[55] = thermalLoad_; packedHud_[56] = singularityBossActive_ ? 1.0f : 0.0f; packedHud_[57] = static_cast<float>(gauntletType_);
+    packedHud_[58] = static_cast<float>(sectorIndex_);
+    packedHud_[59] = sectorProgress_;
+    packedHud_[60] = splitGateActive_ ? 1.0f : 0.0f;
+    packedHud_[61] = splitGateZ_;
     return kHudStateCount;
 }
 

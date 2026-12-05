@@ -18,7 +18,7 @@ for (const vp of viewports) {
 
   await page.goto(URL, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => {
-    const btn = document.getElementById("startBtn");
+    const btn = document.getElementById("lobbyLaunchBtn");
     return btn && !btn.disabled && btn.textContent.trim().length > 0;
   }, { timeout: 6000 });
 
@@ -26,7 +26,7 @@ for (const vp of viewports) {
     console.error(`FAIL [${vp.name}]: console/page errors:`, errors);
     failed = true;
   } else {
-    console.log(`PASS [${vp.name}]: PLAY NOW unlocked cleanly with 0 console errors`);
+    console.log(`PASS [${vp.name}]: Launch Bay unlocked cleanly with 0 console errors`);
   }
   await ctx.close();
 }

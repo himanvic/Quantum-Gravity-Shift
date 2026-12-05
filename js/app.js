@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {
   ACCENT, ANOMALY, APHASE, CHASSIS_COSTS, EV, H, MODE_NAMES, PHASE, Platform,
-  TIER_CONFIG, TRAIL_COSTS, TRAIL_PALETTES, pad
+  SECTORS, TIER_CONFIG, TRAIL_COSTS, TRAIL_PALETTES, pad
 } from "./core/constants.js";
 import { SaveStore, encodeReplayUrlParam, parseValidatedUrlParams } from "./core/save-store.js";
 import { createEngineBridge } from "./core/engine-bridge.js";
@@ -33,6 +33,12 @@ let swipeThreshold = 34;
 let lock = 0, lastCountdownSec = 0, ghostRecording = [], ghostRecTimer = 0;
 let gameOverHandled = false, crashCamTimer = 0, impactFlash = 0, telemetryTimer = 0;
 
+// v7.0 Odyssey Camera & Launch Bay state ("LOBBY" | "HANGAR" | "LAUNCHING" | "PLAYING")
+let viewMode = "LOBBY";
+let launchTimer = 0;
+const LAUNCH_DURATION = 1.85;
+let pendingLaunchSeed = 1;
+
 const getDailySeed = () => {
   const d = new Date();
   return (d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate()) >>> 0;
@@ -42,7 +48,7 @@ const currentPhase = () => engine.hudFloat32()[0] | 0;
 function applyQualityTier(tier) {
   const t = pipeline.applyQualityTier(tier);
   engine.setQualityTier(t);
-  hud.syncTierPills(t);
+  hud.syncPresetCards(t);
 }
 
 function applyTouchMode(mode) {
@@ -62,25 +68,25 @@ onResize();
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); engine.pause(); });
 canvas.addEventListener("webglcontextrestored", () => { applyQualityTier(pipeline.getActiveTier()); onResize(); });
 
-// Sub-frame interpolation state for 120Hz / 144Hz displays
 const prevVis = { px: 0, py: 0.4, roll: 0, bank: 0, fov: 72, shake: 0, squash: 0, scroll: 0, round: 0, bx: 0, by: 0, twist: 0 };
 const currVis = { ...prevVis };
 const FIXED_DT = 1 / 60;
 let accumulator = 0, lastNow = performance.now();
 
-function startGame(withCountdown = false) {
-  if (performance.now() < lock) return;
-  sfx.init();
-  Platform.setWakeLock(true);
+function beginRunSimulation(seed, withCountdown = false) {
+  viewMode = "PLAYING";
   gameOverHandled = false; crashCamTimer = 0;
-  document.body.classList.remove("clean-lobby");
+  hud.setGameplayHudMode(true);
+  ui.lobbyRail.classList.add("hidden");
+  ui.hangarDrawer.classList.add("hidden");
+  ui.settingsOverlay.classList.add("hidden");
+  hud.hideModal();
+
   const s = SaveStore.get();
   engine.setBestScore(s.bestScore);
   engine.setUpgrades(s.upgrades.shield || 0, s.upgrades.slow || 0, s.upgrades.mag || 0, s.upgrades.surge || 0);
   engine.setGameMode(gameMode);
   hud.syncGhostUI();
-
-  const seed = challengeSeed !== null ? challengeSeed : (gameMode === 1 ? getDailySeed() : ((Math.random() * 4294967296) >>> 0));
   if (challengeReplay) {
     engine.loadReplay(challengeReplay.ticks, challengeReplay.masks, challengeReplay.count, true);
     hud.triggerCallout("REPLAY CHALLENGE ACTIVE", "#00f5d4");
@@ -97,7 +103,43 @@ function startGame(withCountdown = false) {
   ui.score.textContent = pad(0); ui.speed.textContent = "1.0x";
   ui.slowmoTint.classList.remove("active"); ui.dashTint.classList.remove("active"); ui.surgeTint.classList.remove("active");
   ui.anomalyTint.classList.remove("wormhole", "blackhole"); ui.anomalyBanner.classList.add("hidden");
-  ui.countdown.classList.add("hidden"); ui.overlay.classList.add("hidden");
+  ui.splitBanner.classList.add("hidden"); ui.countdown.classList.add("hidden");
+  hud.updateJourneyBar(0, 0);
+}
+
+function startGame(withCountdown = false) {
+  if (performance.now() < lock || viewMode === "LAUNCHING") return;
+  sfx.init();
+  Platform.setWakeLock(true);
+  document.body.classList.remove("clean-lobby");
+  const seed = challengeSeed !== null ? challengeSeed : (gameMode === 1 ? getDailySeed() : ((Math.random() * 4294967296) >>> 0));
+
+  // If launching from the 3D Orbital Launch Bay (and not reducedMotion), play cinematic launch!
+  if ((viewMode === "LOBBY" || viewMode === "HANGAR") && !reducedMotion) {
+    viewMode = "LAUNCHING";
+    launchTimer = 0;
+    pendingLaunchSeed = seed;
+    ui.lobbyRail.classList.add("hidden");
+    ui.hangarDrawer.classList.add("hidden");
+    ui.settingsOverlay.classList.add("hidden");
+    hud.hideModal();
+    sfx.launchSeq();
+    hud.triggerCallout("IGNITION • LAUNCHING TO SECTOR 1", "#38bdf8");
+    return;
+  }
+  beginRunSimulation(seed, withCountdown);
+}
+
+function returnToLobby() {
+  viewMode = "LOBBY";
+  engine.enterMenu();
+  hud.setGameplayHudMode(false);
+  hud.hideModal();
+  ui.hangarDrawer.classList.add("hidden");
+  ui.settingsOverlay.classList.add("hidden");
+  ui.lobbyRail.classList.remove("hidden");
+  pipeline.player.visible = true;
+  hud.refreshProgressionUI();
 }
 
 function onRunEnded(finalScore, finalOrbs) {
@@ -112,7 +154,8 @@ function onRunEnded(finalScore, finalOrbs) {
   engine.burstParticles(px, py, 0, 95, ACCENT.hazardEdge, 10);
   engine.burstParticles(px, py, 0, 60, ACCENT.player, 8);
   pipeline.player.visible = false; pipeline.ghostMesh.visible = false;
-  ui.surgeFab.classList.add("hidden"); ui.anomalyBanner.classList.add("hidden"); ui.arcHud.classList.add("hidden");
+  ui.surgeFab.classList.add("hidden"); ui.anomalyBanner.classList.add("hidden");
+  ui.splitBanner.classList.add("hidden"); ui.arcHud.classList.add("hidden");
   ui.slowmoTint.classList.remove("active"); ui.dashTint.classList.remove("active"); ui.surgeTint.classList.remove("active");
   ui.anomalyTint.classList.remove("wormhole", "blackhole");
 
@@ -126,7 +169,7 @@ function onRunEnded(finalScore, finalOrbs) {
     if (currentPhase() !== PHASE.GAMEOVER) return;
     const bestVal = SaveStore.get().bestScore, t = hud.getLangPack();
     const summaryNode = hud.buildGameOverSummary(finalScore, finalOrbs, bestVal, isRecord);
-    hud.showModal("RUN TERMINATED", "GRID COLLISION", summaryNode, t.again, false, true);
+    hud.showModal("MISSION TERMINATED", "HULL BREACH", summaryNode, t.again, true);
   }, reducedMotion ? 420 : 680);
 }
 
@@ -134,9 +177,9 @@ function togglePause() {
   const p = currentPhase(), t = hud.getLangPack();
   if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) {
     engine.pause(); Platform.setWakeLock(false); ui.countdown.classList.add("hidden");
-    hud.showModal("PAUSED", "GAME PAUSED", t.desc, t.resume, true, false);
+    hud.showModal("SYSTEM PAUSED", "FLIGHT HOLD", t.desc, t.resume, false);
   } else if (p === PHASE.PAUSED) {
-    engine.resume(); Platform.setWakeLock(true); ui.overlay.classList.add("hidden");
+    engine.resume(); Platform.setWakeLock(true); hud.hideModal();
   }
 }
 
@@ -168,14 +211,43 @@ const actions = {
 };
 
 const controls = bindControls({
-  ui, sfx,
-  getPhase: currentPhase,
-  getTouchMode: () => touchMode,
-  getSwipeThreshold: () => swipeThreshold,
-  actions,
+  ui: { ...ui, optsOverlay: ui.settingsOverlay, closeOptsBtn: ui.closeSettingsBtn },
+  sfx, getPhase: currentPhase, getTouchMode: () => touchMode, getSwipeThreshold: () => swipeThreshold, actions,
 });
 
-// UI Event Wiring
+// Subtle tactile hover/click SFX for sci-fi buttons
+document.addEventListener("pointerenter", (e) => {
+  if (e.target instanceof Element && e.target.closest("button:not(:disabled)")) sfx.uiHover();
+}, true);
+document.addEventListener("click", (e) => {
+  if (e.target instanceof Element && e.target.closest("button:not(:disabled)")) { sfx.init(); sfx.uiClick(); }
+}, true);
+
+// Lobby Rail & Drawer Wiring
+ui.lobbyLaunchBtn.addEventListener("click", () => { ui.lobbyLaunchBtn.blur(); startGame(false); });
+ui.lobbyHangarBtn.addEventListener("click", () => {
+  viewMode = "HANGAR";
+  hud.refreshProgressionUI();
+  ui.lobbyRail.classList.add("hidden");
+  ui.hangarDrawer.classList.remove("hidden");
+});
+ui.closeHangarBtn.addEventListener("click", () => {
+  viewMode = "LOBBY";
+  ui.hangarDrawer.classList.add("hidden");
+  ui.lobbyRail.classList.remove("hidden");
+});
+ui.lobbySettingsBtn.addEventListener("click", () => {
+  hud.refreshProgressionUI();
+  ui.settingsOverlay.classList.remove("hidden");
+});
+ui.closeSettingsBtn.addEventListener("click", () => {
+  ui.settingsOverlay.classList.add("hidden");
+  if (currentPhase() === PHASE.PAUSED && ui.overlay.classList.contains("hidden")) engine.resume();
+});
+
+const lobbyReturnBtn = document.getElementById("lobbyReturnBtn");
+if (lobbyReturnBtn) lobbyReturnBtn.addEventListener("click", returnToLobby);
+
 ui.modeStrip.addEventListener("click", (e) => {
   const btn = e.target.closest(".mode-chip"); if (!btn) return;
   gameMode = Number(btn.dataset.mode) || 0;
@@ -195,17 +267,31 @@ ui.shareSeedBtn.addEventListener("click", async () => {
   catch (_) { hud.triggerCallout(`SEED: ${lastRunSeed}`, "#35f0c8"); }
 });
 
-ui.start.addEventListener("click", () => { ui.start.blur(); const p = currentPhase(); if (p === PHASE.PAUSED) togglePause(); else if (p !== PHASE.PLAYING && p !== PHASE.COUNTDOWN) startGame(false); });
+ui.start.addEventListener("click", () => {
+  ui.start.blur();
+  const p = currentPhase();
+  if (p === PHASE.PAUSED) togglePause();
+  else if (p !== PHASE.PLAYING && p !== PHASE.COUNTDOWN) beginRunSimulation((Math.random() * 4294967296) >>> 0, false);
+});
 ui.mute.addEventListener("click", () => { sfx.init(); sfx.setMuted(!sfx.muted); hud.syncSoundUI(); ui.mute.blur(); });
 ui.volumeSlider.addEventListener("input", (e) => { sfx.init(); sfx.setVolume(Number(e.target.value) / 100); hud.syncSoundUI(); });
 ui.sfxToggleBtn.addEventListener("click", () => { sfx.init(); sfx.sfxEnabled = !sfx.sfxEnabled; sfx.savePrefs(); hud.syncSoundUI(); });
 ui.synthMusicBtn.addEventListener("click", () => { sfx.init(); sfx.pulseEnabled = !sfx.pulseEnabled; sfx.savePrefs(); hud.syncSoundUI(); });
-ui.optsBtn.addEventListener("click", () => { const p = currentPhase(); if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) engine.pause(); hud.refreshProgressionUI(); ui.optsOverlay.classList.remove("hidden"); ui.optsBtn.blur(); });
-ui.closeOptsBtn.addEventListener("click", () => { ui.optsOverlay.classList.add("hidden"); if (currentPhase() === PHASE.PAUSED && ui.overlay.classList.contains("hidden")) engine.resume(); });
-document.querySelector(".tab-bar").addEventListener("click", (e) => {
+ui.optsBtn.addEventListener("click", () => {
+  const p = currentPhase();
+  if (p === PHASE.PLAYING || p === PHASE.COUNTDOWN) engine.pause();
+  hud.refreshProgressionUI();
+  ui.settingsOverlay.classList.remove("hidden");
+  ui.optsBtn.blur();
+});
+document.querySelector(".settings-tabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".tab-btn"); if (!btn) return;
-  for (const b of document.querySelectorAll(".tab-btn")) b.classList.toggle("active", b === btn);
-  for (const panel of document.querySelectorAll(".tab-panel")) panel.classList.toggle("hidden", panel.id !== `tab-${btn.dataset.tab}`);
+  for (const b of document.querySelectorAll(".settings-tabs .tab-btn")) b.classList.toggle("active", b === btn);
+  for (const panel of document.querySelectorAll(".settings-panel")) panel.classList.toggle("hidden", panel.id !== `stab-${btn.dataset.tab}`);
+});
+ui.advToggleBtn.addEventListener("click", () => {
+  const open = ui.advPanel.classList.toggle("hidden");
+  ui.advToggleBtn.textContent = open ? "SHOW ADVANCED ENGINE TUNING" : "HIDE ADVANCED ENGINE TUNING";
 });
 ui.langPills.addEventListener("click", (e) => { const btn = e.target.closest(".opt-pill"); if (!btn) return; SaveStore.get().lang = btn.dataset.lang; SaveStore.save(); hud.applyLanguage(currentPhase()); });
 
@@ -231,8 +317,8 @@ ui.trailPills.addEventListener("click", (e) => {
 ui.ghostToggleBtn.addEventListener("click", () => { const s = SaveStore.get(); s.ghostEnabled = !s.ghostEnabled; SaveStore.save(); hud.syncGhostUI(); });
 ui.drsToggleBtn.addEventListener("click", () => { const s = SaveStore.get(); s.autoDrs = !s.autoDrs; SaveStore.save(); if (!s.autoDrs) pipeline.setDynamicScaling(1.0, 0.5); hud.syncDrsAndTelemetryUI(); });
 ui.telemetryToggleBtn.addEventListener("click", () => { const s = SaveStore.get(); s.showTelemetry = !s.showTelemetry; SaveStore.save(); hud.syncDrsAndTelemetryUI(); });
-ui.tierPills.addEventListener("click", (e) => { const btn = e.target.closest(".opt-pill"); if (btn) applyQualityTier(Number(btn.dataset.tier)); });
-ui.touchModePills.addEventListener("click", (e) => { const btn = e.target.closest(".opt-pill"); if (btn) applyTouchMode(Number(btn.dataset.mode)); });
+ui.presetCards.addEventListener("click", (e) => { const btn = e.target.closest(".preset-card"); if (btn) applyQualityTier(Number(btn.dataset.tier)); });
+ui.touchModePills.addEventListener("click", (e) => { const btn = e.target.closest(".touch-card"); if (btn) applyTouchMode(Number(btn.dataset.mode)); });
 ui.motionToggleBtn.addEventListener("click", () => {
   reducedMotion = !reducedMotion;
   ui.motionToggleBtn.classList.toggle("active", !reducedMotion);
@@ -267,9 +353,10 @@ async function initEngine() {
   } catch (_) {
     try { engine.enterMenu(); } catch (__) {}
   } finally {
-    ui.tag.textContent = engine.isWasm() ? `C++20 WASM SIMD • v6.0 ${pipeline.getBackendLabel()}` : `NEXT-GEN v6.0 • ${pipeline.getBackendLabel()}`;
+    ui.lobbyTag.textContent = engine.isWasm() ? `ODYSSEY v7.0 • C++20 WASM SIMD` : `ODYSSEY v7.0 • ${pipeline.getBackendLabel()}`;
+    ui.lobbyLaunchBtn.disabled = false;
+    ui.lobbyLaunchBtn.textContent = challengeReplay ? "WATCH REPLAY" : challengeSeed !== null ? "LAUNCH CHALLENGE" : hud.getLangPack().play;
     ui.start.disabled = false;
-    ui.start.textContent = challengeReplay ? "WATCH REPLAY CHALLENGE" : challengeSeed !== null ? "PLAY CHALLENGE SEED" : hud.getLangPack().play;
   }
 }
 initEngine();
@@ -278,17 +365,33 @@ function stepSimulation(dt) {
   controls.tickCooldown(dt);
   Object.assign(prevVis, currVis);
 
+  if (viewMode === "LAUNCHING") {
+    launchTimer += dt;
+    const p = Math.min(1, launchTimer / LAUNCH_DURATION);
+    pipeline.tunnelFx.updateLaunchBay("LAUNCHING", p, dt);
+    pipeline.applyBiome(0, dt, ANOMALY.NONE, APHASE.NONE);
+    const thrCol = TRAIL_PALETTES[SaveStore.get().trail || 0];
+    pipeline.thrusterMat.color.setHex(thrCol); pipeline.thrusterLight.color.setHex(thrCol);
+    pipeline.thrusterL.scale.set(1, 1.2 + p * 2.1, 1); pipeline.thrusterR.scale.set(1, 1.2 + p * 2.1, 1);
+    engine.emitParticle(0, 0.55, 0.8, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.8, 5 + p * 18, thrCol);
+    engine.stepVfx(dt, 6 + p * 24, false, p * 0.5, TIER_CONFIG[pipeline.getActiveTier()].particles, TIER_CONFIG[pipeline.getActiveTier()].streaks);
+    pipeline.syncVfxBuffers(engine.vfxViews());
+    if (p >= 1) beginRunSimulation(pendingLaunchSeed, false);
+    return;
+  }
+
   const ev = engine.step(dt);
   const h = engine.hudFloat32();
   const phase = h[0] | 0, score = h[1] | 0, orbs = h[3] | 0, effSpeed = h[4], speedMult = h[5], combo = h[6] | 0;
   const shielded = h[8] > 0.5, slowT = h[9], slowPct = h[10] * 100, magT = h[11], magPct = h[12] * 100;
   const px = h[13], py = h[14], roll = h[15], bank = h[16], fov = h[17], shake = h[18], squash = h[19], scroll = h[20];
-  const biomeIdx = h[21] | 0, biomeBlend = h[22], cdTimer = h[23], dashT = h[24], dashPct = h[25] * 100, dblT = h[26], dblPct = h[27] * 100;
+  const cdTimer = h[23], dashT = h[24], dashPct = h[25] * 100, dblT = h[26], dblPct = h[27] * 100;
   const ghostOn = h[28] > 0.5, gx = h[29], gy = h[30], gRoll = h[31];
   const surgeMeter = h[32], surgeT = h[33], surgePct = h[34] * 100, shieldCh = h[35] | 0, invulnT = h[37];
   const drsScale = h[38] || 1.0, avgMs = h[40] || 16.6;
   const aType = h[44] | 0, aPhase = h[45] | 0, aProg = h[46], roundness = h[47], bendX = h[48], bendY = h[49], twist = h[50], portalZ = h[51], portalOpen = h[52], warpInt = h[53];
   const bloomScale = h[54] || 0.5, thermalLoad = h[55] || 0, isBoss = h[56] > 0.5;
+  const sectorIdx = h[58] | 0, sectorProg = h[59] || 0, splitActive = h[60] > 0.5, splitZ = h[61] || -120;
 
   currVis.px = px; currVis.py = py; currVis.roll = roll; currVis.bank = bank; currVis.fov = fov;
   currVis.shake = shake; currVis.squash = squash; currVis.scroll = scroll;
@@ -297,16 +400,16 @@ function stepSimulation(dt) {
   if ((ev & EV.DIED) || (phase === PHASE.GAMEOVER && !gameOverHandled)) onRunEnded(score, orbs);
 
   const playing = phase === PHASE.PLAYING, activeRun = playing || phase === PHASE.COUNTDOWN;
+  const inBay = phase === PHASE.MENU;
   sfx.tickSynth(dt, playing, slowT > 0, surgeT > 0, combo, aType, aPhase);
-  pipeline.applyBiome(biomeIdx, biomeBlend, aType, aPhase);
+  pipeline.applyBiome(inBay ? 0 : sectorIdx, dt, aType, aPhase);
+  pipeline.tunnelFx.updateLaunchBay(inBay ? viewMode : "PLAYING", 0, dt);
+  pipeline.tunnelFx.updateSplitGate(playing && splitActive, splitZ, bendX, bendY, dt);
 
   if (SaveStore.get().autoDrs) pipeline.setDynamicScaling(drsScale, bloomScale);
 
   telemetryTimer += dt;
-  if (telemetryTimer >= 0.25) {
-    telemetryTimer = 0;
-    hud.updateTelemetry(avgMs, thermalLoad);
-  }
+  if (telemetryTimer >= 0.25) { telemetryTimer = 0; hud.updateTelemetry(avgMs, thermalLoad); }
 
   pipeline.tunnelFx.updateAnomalyVisuals(dt, aType, aPhase, portalZ, portalOpen, bendX, bendY, isBoss);
 
@@ -315,7 +418,7 @@ function stepSimulation(dt) {
     if (sec !== lastCountdownSec) { lastCountdownSec = sec; ui.countdown.textContent = String(sec); ui.countdown.classList.remove("hidden"); }
   } else ui.countdown.classList.add("hidden");
 
-  const flow = playing ? effSpeed : phase === PHASE.MENU ? 11.5 : phase === PHASE.GAMEOVER ? effSpeed * 0.15 : 0;
+  const flow = playing ? effSpeed : inBay ? 2.5 : phase === PHASE.GAMEOVER ? effSpeed * 0.15 : 0;
   const tierCfg = TIER_CONFIG[pipeline.getActiveTier()];
   const bhPull = aType === ANOMALY.BLACKHOLE && aPhase === APHASE.ACTIVE;
   engine.stepVfx(crashCamTimer > 0 ? dt * 0.25 : dt, flow, bhPull, warpInt, tierCfg.particles, tierCfg.streaks);
@@ -323,10 +426,21 @@ function stepSimulation(dt) {
 
   if (crashCamTimer > 0) crashCamTimer = Math.max(0, crashCamTimer - dt);
   if (impactFlash > 0) impactFlash = Math.max(0, impactFlash - dt * 3.2);
-  pipeline.impactLight.intensity = impactFlash * 9.0;
-  pipeline.impactLight.position.set(px, py, 1.2);
+  pipeline.impactLight.intensity = impactFlash * 9.0; pipeline.impactLight.position.set(px, py, 1.2);
 
-  if (activeRun || phase === PHASE.MENU) {
+  if (inBay) {
+    pipeline.player.visible = true;
+    pipeline.shieldBubble.visible = false;
+    pipeline.ghostMesh.visible = false;
+    pipeline.reticle.position.set(0, -999, 0);
+    const thrCol = TRAIL_PALETTES[SaveStore.get().trail || 0];
+    pipeline.thrusterMat.color.setHex(thrCol); pipeline.thrusterLight.color.setHex(thrCol);
+    pipeline.thrusterLight.position.set(0, 0.7, 0.8);
+    const idlePulse = 0.72 + Math.sin(performance.now() * 0.012) * 0.12;
+    pipeline.thrusterL.scale.set(1, idlePulse, 1); pipeline.thrusterR.scale.set(1, idlePulse, 1);
+    if ((SaveStore.get().chassis || 0) === 2) { pipeline.coreMesh.rotation.z -= dt * 1.4; pipeline.coreEdge.rotation.copy(pipeline.coreMesh.rotation); }
+    pipeline.syncDirectInstances({ cBlk: 0, cLas: 0, cOrb: 0, cRng: 0 });
+  } else if (activeRun) {
     pipeline.player.visible = invulnT <= 0 || Math.floor(invulnT * 24) % 2 === 0;
     const thrScale = 0.85 + Math.min(1.1, (flow - 12) * 0.04) + (surgeT > 0 ? 0.5 : 0) + Math.sin(performance.now() * 0.04) * 0.14;
     pipeline.thrusterL.scale.set(1, thrScale, 1); pipeline.thrusterR.scale.set(1, thrScale, 1);
@@ -372,11 +486,21 @@ function stepSimulation(dt) {
     if (ev & EV.DASH_PICKUP) { sfx.powerup("magnet"); engine.burstParticles(px, py, 0, 32, ACCENT.dash, 8); hud.triggerCallout("PHASE DASH", "#fb923c"); }
     if (ev & EV.DOUBLE_PICKUP) { sfx.powerup("shield"); engine.burstParticles(px, py, 0, 32, ACCENT.dbl, 8); hud.triggerCallout("2X SCORE", "#a3e635"); }
     if (ev & EV.NEAR_MISS) { sfx.nearMiss(pan); hud.triggerCallout("NEAR MISS +25", "#ffb938"); }
+    if (ev & EV.SPLIT_GATE_SPAWN) { hud.triggerCallout("ROUTE CHOICE AHEAD!", "#ffb938"); }
+    if (ev & EV.ROUTE_RISK) { sfx.routeChoice(true); hud.flashAnomaly(reducedMotion); hud.triggerCallout("WARP SHORTCUT • 2X + SURGE!", "#ffb938"); }
+    if (ev & EV.ROUTE_SAFE) { sfx.routeChoice(false); hud.flashAnomaly(reducedMotion); hud.triggerCallout("REPAIR CONDUIT • +1 AEGIS!", "#35f0c8"); }
+    if (ev & EV.SECTOR_SHIFT) {
+      const sec = SECTORS[sectorIdx % SECTORS.length];
+      setTimeout(() => { if (currentPhase() === PHASE.PLAYING) hud.triggerCallout(`ENTERING ${sec.name}`, sec.accent); }, 700);
+    }
     if (ev & EV.BOSS_START) { hud.triggerCallout("SINGULARITY ESCAPE BOSS!", "#f43f5e"); }
     else if (ev & EV.ANOMALY_TELEGRAPH) { sfx.anomalyTelegraph(); hud.triggerCallout(aType === ANOMALY.BLACKHOLE ? "BLACK HOLE DETECTED!" : "WORMHOLE OPENING!", aType === ANOMALY.BLACKHOLE ? "#ff8a3d" : "#00f5d4"); }
     if (ev & EV.ANOMALY_ENTER) { sfx.anomalyEnter(aType === ANOMALY.BLACKHOLE); hud.flashAnomaly(reducedMotion); rumbleGamepad(0.7, 0.6, 220); hud.triggerCallout(isBoss ? "OUTER LANES COLLAPSING!" : (aType === ANOMALY.BLACKHOLE ? "EVENT HORIZON — SURVIVE!" : "WORMHOLE RUSH — 2X!"), aType === ANOMALY.BLACKHOLE ? "#ff8a3d" : "#00f5d4"); }
     if (ev & EV.ANOMALY_COMPLETE) { sfx.anomalyComplete(); hud.flashAnomaly(reducedMotion); hud.triggerCallout(aType === ANOMALY.BLACKHOLE ? "ESCAPED! +500 & FULL SURGE" : "WORMHOLE CLEARED +250", "#ffb938"); }
     if (ev & EV.ACHIEVEMENT) hud.triggerCallout("MEDAL UNLOCKED", "#ffb938");
+
+    hud.updateJourneyBar(sectorIdx, sectorProg);
+    ui.splitBanner.classList.toggle("hidden", !splitActive);
 
     const inActiveAnom = aPhase === APHASE.ACTIVE && aType !== ANOMALY.NONE;
     ui.anomalyBanner.classList.toggle("hidden", !inActiveAnom);
@@ -423,7 +547,8 @@ function stepSimulation(dt) {
     ui.arcSub.textContent = surgeT > 0 ? "OVERDRIVE" : (warpInt > 0.25 ? "WARP" : "MACH");
   } else {
     ui.surgeFab.classList.add("hidden"); ui.anomalyBanner.classList.add("hidden");
-    ui.anomalyTint.classList.remove("wormhole", "blackhole"); ui.arcHud.classList.add("hidden");
+    ui.splitBanner.classList.add("hidden"); ui.anomalyTint.classList.remove("wormhole", "blackhole");
+    ui.arcHud.classList.add("hidden");
   }
 }
 
@@ -431,6 +556,47 @@ const up = new THREE.Vector3(), look = new THREE.Vector3();
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function renderInterpolated(alpha) {
+  const cam = pipeline.cam;
+  const nowS = performance.now() * 0.001;
+
+  if (viewMode === "LOBBY" || viewMode === "HANGAR" || viewMode === "LAUNCHING") {
+    const hoverY = 0.52 + Math.sin(nowS * 2.2) * 0.06;
+    pipeline.player.position.set(0, hoverY, 0);
+    pipeline.player.rotation.set(0, viewMode === "HANGAR" ? nowS * 0.55 : 0, Math.sin(nowS * 1.4) * 0.06);
+    pipeline.player.scale.set(1, 1, 1);
+    pipeline.tunnelFx.updateMorphTunnel((nowS * 1.2) % 4, 0, 0, 0, 0, true);
+
+    const par = controls.getParallax();
+    cam.up.set(0, 1, 0);
+    if (viewMode === "LAUNCHING") {
+      const p = Math.min(1, launchTimer / LAUNCH_DURATION);
+      const ease = p * p * (3 - 2 * p);
+      cam.position.set(lerp(2.4, 0, ease), lerp(1.5, 3.0, ease), lerp(3.4, 7.0, ease));
+      cam.lookAt(0, lerp(0.6, 2.0, ease), lerp(0, -30, ease));
+      cam.fov = lerp(58, 76, ease);
+      cam.updateProjectionMatrix();
+      pipeline.renderFrame(0.001 + ease * 0.005);
+      return;
+    }
+
+    if (viewMode === "HANGAR") {
+      // Live 3D Hangar close-up on the right half so drawer on left doesn't block ship
+      cam.position.lerp(new THREE.Vector3(1.65 + par.x * 0.35, 1.05 - par.y * 0.2, 2.35), 0.08);
+      cam.lookAt(-0.45, 0.55, 0);
+      cam.fov += (48 - cam.fov) * 0.08;
+    } else {
+      // Orbital Launch Bay hero orbit (offset right so left-rail UI leaves 70% clear!)
+      const angle = Math.sin(nowS * 0.28) * 0.55 + par.x * 0.25;
+      const targetPos = new THREE.Vector3(Math.sin(angle) * 3.8 + 0.8, 1.55 - par.y * 0.25, Math.cos(angle) * 3.8 + 0.6);
+      cam.position.lerp(targetPos, 0.07);
+      cam.lookAt(-0.7, 0.9, -4.0);
+      cam.fov += (58 - cam.fov) * 0.08;
+    }
+    cam.updateProjectionMatrix();
+    pipeline.renderFrame(0.0008);
+    return;
+  }
+
   const px = lerp(prevVis.px, currVis.px, alpha), py = lerp(prevVis.py, currVis.py, alpha);
   const roll = lerp(prevVis.roll, currVis.roll, alpha), bank = lerp(prevVis.bank, currVis.bank, alpha);
   const fov = lerp(prevVis.fov, currVis.fov, alpha), shake = currVis.shake, squash = lerp(prevVis.squash, currVis.squash, alpha);
@@ -439,22 +605,17 @@ function renderInterpolated(alpha) {
   let scrollDelta = currVis.scroll - prevVis.scroll;
   if (scrollDelta < -2) scrollDelta += 4;
   const scroll = (prevVis.scroll + scrollDelta * alpha) % 4;
-  pipeline.tunnelFx.updateMorphTunnel(scroll, round, bx, by, currVis.twist);
+  pipeline.tunnelFx.updateMorphTunnel(scroll, round, bx, by, currVis.twist, false);
 
   pipeline.player.position.set(px, py, 0);
-  pipeline.player.rotation.z = -bank * 6.5;
+  pipeline.player.rotation.set(0, 0, -bank * 6.5);
   pipeline.player.scale.set(1 - squash * 0.22, 1 + squash * 0.28, 1 - squash * 0.22);
 
   up.set(-Math.sin(roll), Math.cos(roll), 0);
-  const isMenu = currentPhase() === PHASE.MENU;
-  const par = controls.getParallax();
-  const idleX = isMenu ? Math.sin(performance.now() / 1600) * 0.65 + par.x * 0.45 : 0;
-  const idleY = isMenu ? par.y * -0.25 : 0;
   const cx = px * 0.55;
-  const cam = pipeline.cam;
-  cam.position.set(cx + idleX + (Math.random() - 0.5) * shake * 0.32, 2 + idleY + (Math.random() - 0.5) * shake * 0.32, 0).addScaledVector(up, 1.0);
+  cam.position.set(cx + (Math.random() - 0.5) * shake * 0.32, 2 + (Math.random() - 0.5) * shake * 0.32, 0).addScaledVector(up, 1.0);
   cam.position.z = 7; cam.up.copy(up);
-  look.set(cx + idleX + bx * 3.5, 2 + idleY + by * 2.5, -30);
+  look.set(cx + bx * 3.5, 2 + by * 2.5, -30);
   cam.lookAt(look); cam.rotation.z += bank;
   cam.fov += (fov - cam.fov) * 0.22; cam.updateProjectionMatrix();
 

@@ -92,7 +92,7 @@ export class JsFallbackCore {
     this.slowT = 0; this.magT = 0; this.dashT = 0; this.dblT = 0; this.comboT = 0;
     this.surgeM = 0; this.surgeT = 0; this.invulnT = 0; this.zenRegen = 0; this.cdT = 0; this.hitstopT = 0;
     this.shake = 0; this.squash = 0; this.scroll = 0; this.roll = 0; this.rollV = 0; this.bank = 0;
-    this.fov = this.baseFov(); this.biome = 0; this.biomeBlend = 0; this.lastMile = 0;
+    this.fov = this.baseFov(); this.biome = 0; this.biomeBlend = 0; this.lastMile = 0; this.sector = 0; this.sectorsCleared = 0; this.sectorDist = 0; this.sectorProg = 0; this.splitActive = false; this.splitSpawned = false; this.splitZ = -120;
     this.aType = ANOMALY.NONE; this.aPhase = APHASE.NONE; this.gauntlet = GAUNTLET.NONE;
     this.bossActive = false; this.bhCount = 0;
     this.aTimer = 0; this.aDur = 9.5; this.nextAnomScore = 500; this.anomIdx = 0;
@@ -545,7 +545,23 @@ export class JsFallbackCore {
     if (this.aPhase === APHASE.TELEGRAPH) ts *= (1 + this.warpInt * 0.28);
     else if (this.aPhase === APHASE.ACTIVE) ts *= (this.aType === ANOMALY.WORMHOLE ? 1.45 : (this.bossActive ? 1.38 : 1.30));
     this.effSpeed = this.speed * ts; this.dist += this.effSpeed * dt; this.scroll = (this.scroll + this.effSpeed * dt) % 4;
-    const fr = (this.aPhase === APHASE.ACTIVE && this.aType === ANOMALY.BLACKHOLE) ? 13.5 : 17.5;
+    this.sectorDist += this.effSpeed * dt;
+    this.sectorProg = Math.max(0, Math.min(1, this.sectorDist / 650));
+    if (!this.splitSpawned && this.sectorProg >= 0.86 && this.aPhase === APHASE.NONE) {
+      this.splitSpawned = true; this.splitActive = true; this.splitZ = -92; ev |= EV.SPLIT_GATE_SPAWN;
+    }
+    if (this.splitActive) {
+      this.splitZ += this.effSpeed * dt;
+      if (this.splitZ >= 0) {
+        this.splitActive = false; this.splitZ = -120;
+        if (this.lane === 0) { this.bonus += 250; this.dblT = Math.max(this.dblT, 5.5); ev |= this.addSurge(0.4) | EV.ROUTE_RISK; }
+        else { this.shields = Math.min(this.maxShield(), this.shields + 1); this.invulnT = Math.max(this.invulnT, 1.0); this.bonus += 100; ev |= EV.ROUTE_SAFE; }
+        this.sectorsCleared++; this.sector = (this.sector + 1) % 4; this.sectorDist = 0; this.sectorProg = 0; this.splitSpawned = false; ev |= EV.SECTOR_SHIFT;
+      }
+    } else if (this.sectorDist >= 747.5) {
+      this.sectorsCleared++; this.sector = (this.sector + 1) % 4; this.sectorDist = 0; this.sectorProg = 0; this.splitSpawned = false; ev |= EV.SECTOR_SHIFT;
+    }
+    const fr = (this.aPhase === APHASE.ACTIVE && this.aType === ANOMALY.BLACKHOLE) ? 13.5 : (this.sector === 2 ? 14.5 : 17.5);
     this.px += ((this.lane - 1) * LANE - this.px) * Math.min(1, dt * 20);
     this.py += ((this.surface ? H - 0.4 : 0.4) - this.py) * Math.min(1, dt * fr);
     this.spawnT -= dt * ts;
@@ -620,6 +636,7 @@ export class JsFallbackCore {
     h[47] = this.roundness; h[48] = this.bendX; h[49] = this.bendY; h[50] = this.twist;
     h[51] = this.portalGateZ; h[52] = this.portalGateOpen; h[53] = this.warpInt;
     h[54] = this.bloomScale; h[55] = this.thermalLoad; h[56] = this.bossActive ? 1 : 0; h[57] = this.gauntlet;
+    h[58] = this.sector; h[59] = this.sectorProg; h[60] = this.splitActive ? 1 : 0; h[61] = this.splitZ;
     return HUD_STRIDE;
   }
 }

@@ -100,6 +100,13 @@ export class SoundEngine {
   powerup(kind) { const f = kind === "slowmo" ? 320 : kind === "magnet" ? 480 : kind === "surge" ? 560 : 420; this.tone(f, f * 1.7, 0.18, "triangle", 0.16, 0, true); }
   shieldBreak() { this.tone(240, 75, 0.22, "sawtooth", 0.19, 0, true); }
   crash() { this.tone(160, 36, 0.48, "sawtooth", 0.25, 0, true); this.tone(90, 28, 0.52, "square", 0.14, 0, true); }
+  uiHover() { this.tone(720, 860, 0.032, "sine", 0.035, 0, true); }
+  uiClick() { this.tone(480, 760, 0.055, "triangle", 0.08, 0, true); }
+  launchSeq() { this.tone(68, 220, 0.95, "sawtooth", 0.14, 0, true); this.tone(140, 520, 1.15, "triangle", 0.12, 0, true); }
+  routeChoice(isRisk) {
+    if (isRisk) { this.tone(330, 880, 0.24, "sawtooth", 0.16, -0.35, true); this.tone(660, 1320, 0.26, "triangle", 0.14, -0.2, true); }
+    else { this.tone(392, 587, 0.24, "sine", 0.16, 0.35, true); this.tone(523, 784, 0.28, "triangle", 0.12, 0.2, true); }
+  }
 
   tickSynth(dt, playing, slowMo, surge, combo, anomalyType, anomalyPhase) {
     if (!this.ctx) return;

@@ -1,4 +1,4 @@
-name: Build, Verify & Deploy Quantum Shift v6.0
+name: Build, Verify & Deploy Quantum Shift v7.0 Odyssey
 on:
   push:
     branches: [main]
@@ -30,7 +30,8 @@ jobs:
         run: test -f dist/index.html && test -f dist/.nojekyll && test -f dist/js/qgs_core.wasm
       - name: Headless Playwright Desktop & Mobile Smoke Test
         run: |
-          npx --yes playwright install chromium
+          npm install --no-save playwright
+          npx playwright install chromium
           python3 -m http.server 8080 -d dist &
           SERVER_PID=$!
           sleep 1

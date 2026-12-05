@@ -16,7 +16,7 @@ A high-speed 3D gravity-flipping sci-fi runner powered by a deterministic **C++2
   - **Next-Gen Curved SVG Arc HUD**: Live curved Speed & Quantum Surge arc telemetry gauge.
 - **Cross-Device & GitHub Pages Optimized**: Zero-malloc WASM ghost buffer, subpath-safe WASM loading, `.nojekyll`, network-first PWA cache, 3 touch layouts, Gamepad dual-rumble, and 12/12 C++20 `-Werror` tests.
 
-# Quantum Shift v5.0 — Next-Gen Performance, Security & Multi-Screen Edition
+# Quantum Shift v6.0 — Next-Gen Performance, Security & Multi-Screen Edition
 
 A high-speed 3D gravity-flipping sci-fi runner powered by a deterministic **C++20 / WebAssembly SIMD** core, **Half-Resolution Kawase Dual-Filter Bloom**, **Unified GPU Tunnel Uber-Shader**, **AudioWorklet Synth DSP**, and hardened zero-overhead web security.
 
@@ -40,12 +40,28 @@ A high-speed 3D gravity-flipping sci-fi runner powered by a deterministic **C++2
   - Strict hash-pinned CSP (`'unsafe-inline'` banned), `Referrer-Policy: no-referrer`, deployment `_headers` (`HSTS`, `COOP`, `CORP`, `X-Frame-Options: DENY`).
   - Zero `innerHTML` sinks anywhere in JS, prototype-pollution-safe `SaveStore` with FNV-1a integrity checksum, strict regex/bounds validation on URL seeds/replays, allowlisted `sw.js` cache, and C++20 FFI NaN/Inf guards.
 
-## Build & Run
+# Quantum Shift v7.0 — ODYSSEY Edition
 
-```bash
-make test     # Run 15 C++20 -Werror tests
-make bench    # Enforce < 1.500 us/tick performance ceiling
-make wasm     # Compile C++20/WASM SIMD ES6 module (requires Emscripten)
-make dist     # Build GitHub Pages production bundle
-make serve    # Play locally at http://localhost:8000
-```
+An adventure-driven 3D gravity-flipping sci-fi runner powered by a deterministic **C++20 / WebAssembly SIMD** core, **Half-Resolution Kawase Dual-Filter Bloom**, **AudioWorklet Synth DSP**, and hardened zero-overhead web security.
+
+## What's New in v7.0 Odyssey
+
+- **Interactive 3D Orbital Launch Bay & Cinematic Launch**:
+  - Replaces the static center modal with a live orbiting hero starfighter docked on an illuminated orbital launch pad with a massive horizon planet and rotating orbital gate.
+  - **Left-Aligned Floating Rail** leaves 70% of the screen open to the 3D world; clicking **PLAY NOW** triggers a smooth docking-clamp retraction and camera sweep launch sequence.
+  - **Live 3D Hangar Camera**: Opening **HANGAR & SHIP** smoothly zooms the 3D camera onto your craft so chassis and ion trail changes are inspected live.
+- **4 Distinct Visual Adventure Sectors + Split-Gate Route Choices**:
+  - **Sector 1: Orbital Dockyard** (open sky viaduct, horizon planet, launch gantries)
+  - **Sector 2: Cyber-Trench** (towering obsidian skyline walls, neon corridor)
+  - **Sector 3: Solar Conduit** (blazing star, translucent plasma tube, low-gravity floaty flips)
+  - **Sector 4: Shattered Void** (floating void monoliths leading into the Singularity Escape Boss)
+  - **Split-Gate Route Choices**: At the end of each sector, steer **Left** for a High-Risk Warp Shortcut (`2x Score + 40% Surge + 250 pts`) or **Right** for an Aegis Repair Conduit (`+1 Shield + Invuln`).
+- **Decluttered Cockpit HUD & Tactile UX**:
+  - Gameplay hides lobby chrome and displays a live **Journey Progress Bar** (`Sector 1 -> 2 -> 3 -> 4 -> Boss`), Score, Pause, and the Curved Arc HUD.
+  - Redesigned **Settings** with visual mini-diagrams for Swipe/Split/D-Pad, human-friendly **Graphics Preset Cards** (`Battery Saver / Balanced HD / 120Hz Pro`), and subtle UI hover/click micro-audio ticks.
+- **GitHub Actions CI & Security Fixes**:
+  - Fixed Playwright CI resolution (`npm install --no-save playwright`), removed `upgrade-insecure-requests` from the `<meta>` CSP for localhost smoke testing (kept in `_headers` for HTTPS), and added an inline SVG favicon for zero console errors.
+
+## GitHub Pages Setup
+
+In your repository **Settings → Pages → Source**, select **GitHub Actions** so the compiled C++20/WASM SIMD `dist/` bundle deploys automatically.

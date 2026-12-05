@@ -3,17 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'sha256-Q6oNRfFp0d049Noh3nciqjwAeEt65lW5yauN8tQydys='; style-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'sha256-Q6oNRfFp0d049Noh3nciqjwAeEt65lW5yauN8tQydys='; style-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#070412" />
+    <meta name="theme-color" content="#060918" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin="anonymous" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><rect width='128' height='128' rx='28' fill='%23060918'/><circle cx='64' cy='64' r='44' fill='none' stroke='%2300f5d4' stroke-width='7'/><polygon points='64,24 98,64 64,104 30,64' fill='none' stroke='%2338bdf8' stroke-width='7'/></svg>" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="Quantum Shift v6.0 — C++20/WASM SIMD, Half-Res Kawase Bloom, AudioWorklet DSP, and Small-to-5K Pixel-Optimized 3D Arcade Runner." />
-    <title>QUANTUM SHIFT v6.0</title>
+    <meta name="description" content="Quantum Shift v7.0 Odyssey — 3D Orbital Launch Bay, 4 Adventure Sectors, Split-Gate Route Choices, C++20/WASM SIMD &amp; Kawase Bloom." />
+    <title>QUANTUM SHIFT v7.0 — ODYSSEY</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="css/style.css?v=6.0" />
+    <link rel="stylesheet" href="css/style.css?v=7.0" />
     <script type="importmap">
       {
         "imports": {
@@ -22,11 +23,11 @@
         }
       }
     </script>
-    <script type="module" src="js/app.js?v=6.0"></script>
+    <script type="module" src="js/app.js?v=7.0"></script>
   </head>
   <body>
     <main id="viewport-container">
-      <canvas id="gameCanvas" aria-label="Quantum Shift"></canvas>
+      <canvas id="gameCanvas" aria-label="Quantum Shift Odyssey"></canvas>
       <div class="vignette" aria-hidden="true"></div>
       <div class="slowmo-tint" id="slowmoTint" aria-hidden="true"></div>
       <div class="dash-tint" id="dashTint" aria-hidden="true"></div>
@@ -34,6 +35,28 @@
       <div class="anomaly-tint" id="anomalyTint" aria-hidden="true"></div>
       <div class="anomaly-flash" id="anomalyFlash" aria-hidden="true"></div>
       <div class="countdown-banner hidden" id="countdownBanner" aria-live="polite"></div>
+
+      <!-- v7.0 Odyssey Journey Progress Line (Visible during active run) -->
+      <div class="journey-bar hidden" id="journeyBar" aria-hidden="true">
+        <div class="journey-header">
+          <span class="journey-sector" id="journeySectorName">SECTOR 1 &bull; ORBITAL DOCKYARD</span>
+        </div>
+        <div class="journey-track">
+          <span class="journey-node active" title="Orbital Dockyard"></span>
+          <span class="journey-node" title="Cyber-Trench"></span>
+          <span class="journey-node" title="Solar Conduit"></span>
+          <span class="journey-node" title="Shattered Void"></span>
+          <span class="journey-node boss" title="Singularity"></span>
+          <span class="journey-ship" id="journeyShip"></span>
+        </div>
+      </div>
+
+      <!-- v7.0 Split-Gate Route Choice Signpost -->
+      <div class="split-banner hidden" id="splitBanner" aria-live="polite">
+        <div class="split-opt risk"><span>&larr; LEFT LANE</span><strong>2X WARP + SURGE</strong></div>
+        <div class="split-sep">CHOOSE ROUTE</div>
+        <div class="split-opt safe"><span>RIGHT LANE &rarr;</span><strong>+1 AEGIS REPAIR</strong></div>
+      </div>
 
       <div class="anomaly-banner hidden" id="anomalyBanner" aria-live="polite">
         <span class="anomaly-label" id="anomalyLabel">WORMHOLE BREACH</span>
@@ -72,31 +95,31 @@
           <span class="arc-sub" id="arcSub">MACH</span>
         </div>
       </div>
-      <div class="telemetry-pill hidden" id="telemetryPill" aria-hidden="true">60 FPS &bull; WASM SIMD &bull; 100%</div>
+      <div class="telemetry-pill hidden" id="telemetryPill" aria-hidden="true">60 FPS &bull; WASM SIMD</div>
 
       <header class="hud-layer">
         <div class="hud-top">
-          <div class="brand">
+          <div class="brand hide-in-run">
             <span class="brand-mark"></span>
-            <span class="brand-title">QUANTUM SHIFT <small class="ver-tag">v6</small></span>
+            <span class="brand-title">QUANTUM SHIFT <small class="ver-tag">v7 ODYSSEY</small></span>
           </div>
           <div class="hud-stats">
             <div class="stat-pill"><span class="stat-label" id="lblScore">SCORE</span><span class="stat-value" id="uiScore">0000</span></div>
-            <div class="stat-pill"><span class="stat-label" id="lblBest">BEST</span><span class="stat-value" id="uiHigh">0000</span></div>
-            <div class="stat-pill"><span class="stat-label" id="lblBank">BANK</span><span class="stat-value gold" id="uiBank">0</span></div>
-            <div class="stat-pill hide-mobile"><span class="stat-label" id="lblSpeed">SPEED</span><span class="stat-value" id="uiSpeed">1.0x</span></div>
+            <div class="stat-pill hide-in-run"><span class="stat-label" id="lblBest">BEST</span><span class="stat-value" id="uiHigh">0000</span></div>
+            <div class="stat-pill hide-in-run"><span class="stat-label" id="lblBank">BANK</span><span class="stat-value gold" id="uiBank">0</span></div>
+            <div class="stat-pill hide-mobile hide-in-run"><span class="stat-label" id="lblSpeed">SPEED</span><span class="stat-value" id="uiSpeed">1.0x</span></div>
           </div>
           <div class="hud-actions">
-            <button class="icon-btn" id="cleanViewBtn" type="button" aria-label="Toggle Lobby Clean View" title="Toggle Clean Lobby View [V]">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <button class="icon-btn hide-in-run" id="cleanViewBtn" type="button" aria-label="Toggle Lobby Clean View" title="Clean Orbit View [V]">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
             </button>
-            <button class="icon-btn hide-mobile" id="fsBtn" type="button" aria-label="Toggle Fullscreen" title="Fullscreen [F]">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+            <button class="icon-btn hide-mobile hide-in-run" id="fsBtn" type="button" aria-label="Toggle Fullscreen" title="Fullscreen [F]">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
             </button>
             <div class="sound-control" id="soundControl">
               <button class="icon-btn sound-toggle-btn" id="muteBtn" type="button" aria-label="Toggle Sound" aria-pressed="false" title="Toggle Sound [M]">
-                <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
-                <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
                 <span class="sound-state-pill" id="soundStateLabel">ON</span>
               </button>
               <div class="sound-popover" id="soundPopover">
@@ -108,11 +131,11 @@
                 </div>
               </div>
             </div>
-            <button class="icon-btn" id="optsBtn" type="button" aria-label="Hangar, Skins &amp; Tuning" title="Hangar, Skins &amp; Tuning">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <button class="icon-btn hide-in-run" id="optsBtn" type="button" aria-label="Settings" title="Settings">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
             </button>
             <button class="icon-btn" id="pauseBtn" type="button" aria-label="Pause Game" title="Pause [P]">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
             </button>
           </div>
         </div>
@@ -136,59 +159,83 @@
 
       <div class="floating-callout" id="floatingCallout" aria-live="polite"></div>
 
-      <div class="modal-overlay" id="modalOverlay">
-        <div class="modal-card">
-          <div class="modal-eyebrow" id="modalTag">NEXT-GEN v6.0 &bull; WASM SIMD + KAWASE BLOOM</div>
-          <h1 class="modal-title" id="modalTitle">QUANTUM SHIFT</h1>
-          <p class="modal-desc" id="modalDesc">Flip gravity, charge Quantum Surge, and survive Wormhole, Black Hole &amp; Singularity Boss breaches mid-run.</p>
-          <div class="mode-strip" id="modeStrip">
-            <button type="button" class="mode-chip active" data-mode="0">ENDLESS</button>
-            <button type="button" class="mode-chip" data-mode="1">DAILY</button>
-            <button type="button" class="mode-chip" data-mode="2">HYPER</button>
-            <button type="button" class="mode-chip" data-mode="3">ZEN</button>
-          </div>
-          <div class="powerup-guide" id="powerupGuide">
-            <div class="guide-chip shield"><span class="chip-gem"></span><span><strong>Shield</strong></span></div>
-            <div class="guide-chip slowmo"><span class="chip-gem"></span><span><strong>Chrono</strong></span></div>
-            <div class="guide-chip magnet"><span class="chip-gem"></span><span><strong>Magnet</strong></span></div>
-            <div class="guide-chip dash"><span class="chip-gem"></span><span><strong>Dash</strong></span></div>
-            <div class="guide-chip dbl"><span class="chip-gem"></span><span><strong>2x</strong></span></div>
-            <div class="guide-chip surge"><span class="chip-gem"></span><span><strong>Surge</strong></span></div>
-          </div>
-          <div class="controls-legend" id="controlsLegend">
-            <div class="legend-item"><span class="key-cap" id="flipHintKey">SPACE / TAP</span><span class="key-desc" id="flipHintDesc">Flip Gravity</span></div>
-            <div class="legend-item"><span class="key-cap" id="laneHintKey">&larr; &rarr; / SWIPE</span><span class="key-desc" id="laneHintDesc">Switch Lane</span></div>
-            <div class="legend-item"><span class="key-cap" id="surgeHintKey">E / SHIFT</span><span class="key-desc" id="surgeHintDesc">Quantum Surge</span></div>
-          </div>
-          <div class="modal-cta-row">
-            <button class="primary-btn" id="startBtn" type="button" disabled>INITIALIZING...</button>
-            <button class="secondary-btn hidden" id="shareSeedBtn" type="button" title="Copy Shareable Seed &amp; Replay Link">SHARE REPLAY</button>
+      <!-- v7.0 LEFT-ALIGNED FLOATING LOBBY RAIL (Leaves 70% screen open to live 3D Orbital Launch Bay!) -->
+      <aside class="lobby-rail" id="lobbyRail" aria-label="Launch Bay Menu">
+        <div class="rail-eyebrow" id="lobbyTag">ODYSSEY v7.0 &bull; INITIALIZING</div>
+        <h1 class="rail-title">QUANTUM SHIFT</h1>
+        <p class="rail-desc" id="lobbyDesc">Launch from the Orbital Dockyard, choose warp shortcuts or repair conduits, and conquer 4 sci-fi sectors.</p>
+
+        <div class="rail-telemetry">
+          <div class="rail-stat"><span>RECORD</span><strong id="lobbyBest">0000</strong></div>
+          <div class="rail-stat"><span>ORB BANK</span><strong class="gold" id="lobbyBank">0</strong></div>
+        </div>
+
+        <div class="mode-strip" id="modeStrip">
+          <button type="button" class="mode-chip active" data-mode="0">ENDLESS</button>
+          <button type="button" class="mode-chip" data-mode="1">DAILY</button>
+          <button type="button" class="mode-chip" data-mode="2">HYPER</button>
+          <button type="button" class="mode-chip" data-mode="3">ZEN</button>
+        </div>
+
+        <div class="sector-preview" id="sectorPreview">
+          <span class="sec-dot s0"></span><span>DOCKYARD</span>
+          <span class="sec-arrow">&rarr;</span>
+          <span class="sec-dot s1"></span><span>TRENCH</span>
+          <span class="sec-arrow">&rarr;</span>
+          <span class="sec-dot s2"></span><span>SOLAR</span>
+          <span class="sec-arrow">&rarr;</span>
+          <span class="sec-dot s3"></span><span>VOID</span>
+        </div>
+
+        <div class="rail-actions">
+          <button class="primary-btn sci-btn" id="lobbyLaunchBtn" type="button" disabled>INITIALIZING...</button>
+          <div class="rail-sub-actions">
+            <button class="secondary-btn sci-btn" id="lobbyHangarBtn" type="button">HANGAR &amp; SHIP</button>
+            <button class="secondary-btn sci-btn" id="lobbySettingsBtn" type="button">SETTINGS</button>
           </div>
         </div>
-      </div>
+      </aside>
 
-      <div class="modal-overlay hidden" id="optsOverlay">
-        <div class="modal-card opts-card">
-          <div class="tab-bar" role="tablist">
-            <button type="button" class="tab-btn active" data-tab="upgrades">UPGRADES</button>
-            <button type="button" class="tab-btn" data-tab="skins">HANGAR</button>
-            <button type="button" class="tab-btn" data-tab="history">HISTORY</button>
-            <button type="button" class="tab-btn" data-tab="tuning">TUNING</button>
+      <!-- v7.0 LIVE 3D HANGAR DRAWER (Docked left so you inspect your 3D ship live on the right!) -->
+      <aside class="hangar-drawer hidden" id="hangarDrawer" aria-label="Starfighter Hangar">
+        <div class="drawer-head">
+          <div>
+            <div class="rail-eyebrow">LIVE 3D INSPECTION</div>
+            <h2 class="drawer-title">STARFIGHTER HANGAR</h2>
           </div>
+          <div class="bank-pill">ORBS <strong id="upgradeBankVal">0</strong></div>
+        </div>
 
-          <div class="tab-panel" id="tab-upgrades">
-            <div class="bank-banner"><span>ORB BANK</span><strong id="upgradeBankVal">0</strong></div>
+        <div class="drawer-scroll">
+          <div class="drawer-section">
+            <span class="opt-label">SHIP CHASSIS</span>
+            <div class="opt-pills" id="chassisPills">
+              <button type="button" class="opt-pill active" data-chassis="0">OCTA</button>
+              <button type="button" class="opt-pill" data-chassis="1">DELTA (80)</button>
+              <button type="button" class="opt-pill" data-chassis="2">VORTEX (160)</button>
+            </div>
+          </div>
+          <div class="drawer-section">
+            <span class="opt-label">ION TRAIL PALETTE</span>
+            <div class="opt-pills" id="trailPills">
+              <button type="button" class="opt-pill active" data-trail="0">MINT</button>
+              <button type="button" class="opt-pill" data-trail="1">SOLAR (60)</button>
+              <button type="button" class="opt-pill" data-trail="2">PRISM (120)</button>
+            </div>
+          </div>
+          <div class="drawer-section">
+            <span class="opt-label">SHIP SYSTEMS UPGRADES</span>
             <div class="upgrade-list">
               <div class="upg-item">
                 <div><div class="upg-title">AEGIS MATRIX <span id="lvlShield">Lv.0/5</span></div><div class="upg-sub">Start shielded &amp; stack up to 3 charges</div></div>
                 <button type="button" class="buy-btn" id="buyShieldBtn">50</button>
               </div>
               <div class="upg-item">
-                <div><div class="upg-title">CHRONO DURATION <span id="lvlSlow">Lv.0/5</span></div><div class="upg-sub">+0.8s slow-mo per level</div></div>
+                <div><div class="upg-title">CHRONO CORE <span id="lvlSlow">Lv.0/5</span></div><div class="upg-sub">+0.8s slow-mo per level</div></div>
                 <button type="button" class="buy-btn" id="buySlowBtn">40</button>
               </div>
               <div class="upg-item">
-                <div><div class="upg-title">MAGNET FIELD <span id="lvlMag">Lv.0/5</span></div><div class="upg-sub">+1.0s &amp; wider orb pull</div></div>
+                <div><div class="upg-title">MAGNET ARRAY <span id="lvlMag">Lv.0/5</span></div><div class="upg-sub">+1.0s &amp; wider orb pull</div></div>
                 <button type="button" class="buy-btn" id="buyMagBtn">40</button>
               </div>
               <div class="upg-item">
@@ -196,38 +243,63 @@
                 <button type="button" class="buy-btn" id="buySurgeBtn">50</button>
               </div>
             </div>
+          </div>
+          <div class="drawer-section">
+            <span class="opt-label">PILOT MEDALS</span>
             <div class="ach-grid" id="achGrid"></div>
           </div>
+        </div>
 
-          <div class="tab-panel hidden" id="tab-skins">
-            <div class="bank-banner"><span>SHIP CHASSIS &amp; TRAILS</span><strong id="skinsBankVal">0</strong></div>
-            <div class="opts-list">
-              <div class="opt-row">
-                <span class="opt-label">SHIP CHASSIS</span>
-                <div class="opt-pills" id="chassisPills">
-                  <button type="button" class="opt-pill active" data-chassis="0">OCTA</button>
-                  <button type="button" class="opt-pill" data-chassis="1">DELTA (80)</button>
-                  <button type="button" class="opt-pill" data-chassis="2">VORTEX (160)</button>
-                </div>
-              </div>
-              <div class="opt-row">
-                <span class="opt-label">TRAIL PALETTE</span>
-                <div class="opt-pills" id="trailPills">
-                  <button type="button" class="opt-pill active" data-trail="0">MINT</button>
-                  <button type="button" class="opt-pill" data-trail="1">SOLAR (60)</button>
-                  <button type="button" class="opt-pill" data-trail="2">PRISM (120)</button>
-                </div>
-              </div>
+        <button class="primary-btn sci-btn" id="closeHangarBtn" type="button">BACK TO LAUNCH BAY</button>
+      </aside>
+
+      <!-- PAUSE & GAME OVER MODAL -->
+      <div class="modal-overlay hidden" id="modalOverlay">
+        <div class="modal-card">
+          <div class="modal-eyebrow" id="modalTag">MISSION TERMINATED</div>
+          <h2 class="modal-title" id="modalTitle">HULL BREACH</h2>
+          <p class="modal-desc" id="modalDesc"></p>
+          <div class="modal-cta-row">
+            <button class="primary-btn sci-btn" id="startBtn" type="button">PLAY AGAIN</button>
+            <button class="secondary-btn sci-btn" id="lobbyReturnBtn" type="button">LAUNCH BAY</button>
+            <button class="secondary-btn sci-btn hidden" id="shareSeedBtn" type="button">SHARE REPLAY</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- v7.0 REDESIGNED SETTINGS & PILOT LOG OVERLAY -->
+      <div class="modal-overlay hidden" id="settingsOverlay">
+        <div class="modal-card opts-card">
+          <div class="tab-bar settings-tabs" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="controls">CONTROLS</button>
+            <button type="button" class="tab-btn" data-tab="graphics">GRAPHICS</button>
+            <button type="button" class="tab-btn" data-tab="history">PILOT LOG</button>
+          </div>
+
+          <div class="settings-panel" id="stab-controls">
+            <span class="opt-label">TOUCH &amp; MOBILE LAYOUT</span>
+            <div class="touch-cards" id="touchModePills">
+              <button type="button" class="touch-card active" data-mode="0">
+                <div class="tc-diagram"><span class="tc-zone full">&larr; SWIPE / TAP &rarr;</span></div>
+                <strong>SWIPE &amp; TAP</strong>
+                <small>Swipe lanes, tap to flip</small>
+              </button>
+              <button type="button" class="touch-card" data-mode="1">
+                <div class="tc-diagram split"><span class="tc-zone">&larr; &rarr;</span><span class="tc-zone flip">FLIP</span></div>
+                <strong>SPLIT SCREEN</strong>
+                <small>Left steer, right flip</small>
+              </button>
+              <button type="button" class="touch-card" data-mode="2">
+                <div class="tc-diagram dpad"><span class="tc-zone">[&larr;][&rarr;]</span><span class="tc-zone flip">[FLIP]</span></div>
+                <strong>TACTILE D-PAD</strong>
+                <small>Dedicated thumb buttons</small>
+              </button>
             </div>
-          </div>
-
-          <div class="tab-panel hidden" id="tab-history">
-            <div class="life-stats" id="lifeStats"></div>
-            <div class="history-list" id="historyList"></div>
-          </div>
-
-          <div class="tab-panel hidden" id="tab-tuning">
             <div class="opts-list">
+              <div class="opt-row col">
+                <div class="opt-subhead"><span class="opt-label">SWIPE SENSITIVITY</span><span class="opt-val" id="swipeVal">34px</span></div>
+                <input type="range" id="swipeSlider" class="volume-slider" min="18" max="72" value="34" />
+              </div>
               <div class="opt-row">
                 <span class="opt-label">LANGUAGE</span>
                 <div class="opt-pills" id="langPills">
@@ -238,46 +310,51 @@
                 </div>
               </div>
               <div class="opt-row">
-                <span class="opt-label">GRAPHICS QUALITY</span>
-                <div class="opt-pills" id="tierPills">
-                  <button type="button" class="opt-pill" data-tier="0">LOW</button>
-                  <button type="button" class="opt-pill" data-tier="1">MED</button>
-                  <button type="button" class="opt-pill" data-tier="2">HIGH</button>
-                  <button type="button" class="opt-pill" data-tier="3">ULTRA</button>
-                </div>
-              </div>
-              <div class="opt-row">
-                <span class="opt-label">AUTO-DRS GOVERNOR</span>
-                <button type="button" class="opt-toggle active" id="drsToggleBtn">DYNAMIC RES: ON</button>
-              </div>
-              <div class="opt-row">
-                <span class="opt-label">TOUCH LAYOUT</span>
-                <div class="opt-pills" id="touchModePills">
-                  <button type="button" class="opt-pill active" data-mode="0">SWIPE</button>
-                  <button type="button" class="opt-pill" data-mode="1">SPLIT</button>
-                  <button type="button" class="opt-pill" data-mode="2">D-PAD</button>
-                </div>
+                <span class="opt-label">CAMERA MOTION</span>
+                <button type="button" class="opt-toggle active" id="motionToggleBtn">FULL ROLL &amp; SHAKE</button>
               </div>
               <div class="opt-row">
                 <span class="opt-label">GHOST RACER</span>
                 <button type="button" class="opt-toggle active" id="ghostToggleBtn">BEST RUN GHOST: ON</button>
               </div>
+            </div>
+          </div>
+
+          <div class="settings-panel hidden" id="stab-graphics">
+            <span class="opt-label">VISUAL PERFORMANCE PRESET</span>
+            <div class="preset-cards" id="presetCards">
+              <button type="button" class="preset-card" data-tier="0">
+                <strong>BATTERY SAVER</strong>
+                <small>Cool thermals &bull; 60 FPS lock</small>
+              </button>
+              <button type="button" class="preset-card active" data-tier="2">
+                <strong>BALANCED HD</strong>
+                <small>Kawase Bloom &bull; Pixel-budgeted</small>
+              </button>
+              <button type="button" class="preset-card" data-tier="3">
+                <strong>120HZ PRO</strong>
+                <small>Max particles &bull; Ultra HDR</small>
+              </button>
+            </div>
+            <button type="button" class="adv-btn" id="advToggleBtn">SHOW ADVANCED ENGINE TUNING</button>
+            <div class="opts-list hidden" id="advPanel">
               <div class="opt-row">
-                <span class="opt-label">CAMERA MOTION</span>
-                <button type="button" class="opt-toggle active" id="motionToggleBtn">FULL ROLL &amp; SHAKE</button>
+                <span class="opt-label">THERMAL AUTO-DRS</span>
+                <button type="button" class="opt-toggle active" id="drsToggleBtn">DYNAMIC RES: ON</button>
               </div>
               <div class="opt-row">
-                <span class="opt-label">FPS TELEMETRY</span>
+                <span class="opt-label">FPS &amp; DPR TELEMETRY</span>
                 <button type="button" class="opt-toggle" id="telemetryToggleBtn">HUD TELEMETRY: OFF</button>
-              </div>
-              <div class="opt-row col">
-                <div class="opt-subhead"><span class="opt-label">SWIPE DEADZONE</span><span class="opt-val" id="swipeVal">34px</span></div>
-                <input type="range" id="swipeSlider" class="volume-slider" min="18" max="72" value="34" />
               </div>
             </div>
           </div>
 
-          <button class="primary-btn" id="closeOptsBtn" type="button">DONE</button>
+          <div class="settings-panel hidden" id="stab-history">
+            <div class="life-stats" id="lifeStats"></div>
+            <div class="history-list" id="historyList"></div>
+          </div>
+
+          <button class="primary-btn sci-btn" id="closeSettingsBtn" type="button">DONE</button>
         </div>
       </div>
     </main>

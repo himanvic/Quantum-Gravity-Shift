@@ -10,7 +10,9 @@ constexpr float kLane = 2.0f;
 constexpr float kHeight = 4.0f;
 constexpr float kSpawnZ = -96.0f;
 constexpr int kItemStride = 10;
-constexpr int kHudStateCount = 58;
+constexpr int kHudStateCount = 62;
+constexpr int kSectorCount = 4;
+constexpr float kSectorLength = 650.0f;
 constexpr int kFxStride = 6;
 constexpr int kMaxFxEvents = 64;
 constexpr int kBiomeCount = 6;
@@ -55,7 +57,11 @@ enum Event : unsigned {
     kAnomalyTelegraph = 1u << 20,
     kAnomalyEnter     = 1u << 21,
     kAnomalyComplete  = 1u << 22,
-    kBossStart        = 1u << 23
+    kBossStart        = 1u << 23,
+    kSectorShift      = 1u << 24,
+    kSplitGateSpawn   = 1u << 25,
+    kRouteRisk        = 1u << 26,
+    kRouteSafe        = 1u << 27
 };
 
 enum FxType : int { FxBurst = 1, FxShockwave = 2, FxRingPass = 3, FxSmash = 4, FxNearMiss = 5 };
@@ -263,6 +269,11 @@ public:
     float flipSquash() const { return flipSquash_; }
     float tunnelScroll() const { return tunnelScroll_; }
     int biomeIndex() const { return biomeIndex_; }
+    int sectorIndex() const { return sectorIndex_; }
+    float sectorProgress() const { return sectorProgress_; }
+    bool splitGateActive() const { return splitGateActive_; }
+    float splitGateZ() const { return splitGateZ_; }
+    int sectorsCleared() const { return sectorsCleared_; }
     float biomeBlend() const { return biomeBlend_; }
     int bestScore() const { return bestScore_; }
     bool isNewBest() const { return isNewBest_; }
@@ -399,6 +410,10 @@ private:
     int shieldCharges_ = 0;
     int nextId_ = 1, lane_ = 1, surface_ = 0, safeLane_ = 1, safeSurface_ = 0;
     int biomeIndex_ = 0, lastMilestone_ = 0;
+    int sectorIndex_ = 0, sectorsCleared_ = 0;
+    float sectorDist_ = 0.0f, sectorProgress_ = 0.0f;
+    bool splitGateActive_ = false, splitGateSpawnedForSector_ = false;
+    float splitGateZ_ = -120.0f;
     unsigned achMask_ = 0, newlyUnlocked_ = 0;
     bool alive_ = true, isNewBest_ = false, surgeWasReady_ = false;
 };

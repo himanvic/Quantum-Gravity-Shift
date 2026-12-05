@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, CHASSIS_COSTS, I18N, PHASE, Platform, TRAIL_COSTS, pad } from "../core/constants.js";
+import { ACHIEVEMENTS, CHASSIS_COSTS, I18N, PHASE, Platform, SECTORS, TRAIL_COSTS, pad } from "../core/constants.js";
 import { SaveStore } from "../core/save-store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,13 +14,19 @@ export function createHudController({ sfx, engine, pipeline }) {
   const ui = {
     score: $("uiScore"), high: $("uiHigh"), orbs: $("uiBank"), speed: $("uiSpeed"),
     lblScore: $("lblScore"), lblBest: $("lblBest"), lblBank: $("lblBank"), lblSpeed: $("lblSpeed"),
-    overlay: $("modalOverlay"), optsOverlay: $("optsOverlay"),
+    lobbyRail: $("lobbyRail"), overlay: $("modalOverlay"), optsOverlay: $("optsOverlay"),
+    hangarDrawer: $("hangarDrawer"), settingsOverlay: $("settingsOverlay"),
     tag: $("modalTag"), title: $("modalTitle"), desc: $("modalDesc"), start: $("startBtn"), shareSeedBtn: $("shareSeedBtn"),
-    modeStrip: $("modeStrip"), powerupGuide: $("powerupGuide"),
+    lobbyLaunchBtn: $("lobbyLaunchBtn"), lobbyHangarBtn: $("lobbyHangarBtn"), lobbySettingsBtn: $("lobbySettingsBtn"),
+    closeHangarBtn: $("closeHangarBtn"), closeSettingsBtn: $("closeSettingsBtn"),
+    lobbyTag: $("lobbyTag"), lobbyDesc: $("lobbyDesc"), lobbyBest: $("lobbyBest"), lobbyBank: $("lobbyBank"),
+    modeStrip: $("modeStrip"), sectorPreview: $("sectorPreview"),
+    journeyBar: $("journeyBar"), journeyShip: $("journeyShip"), journeySectorName: $("journeySectorName"),
+    splitBanner: $("splitBanner"),
     cleanViewBtn: $("cleanViewBtn"), fsBtn: $("fsBtn"),
     mute: $("muteBtn"), iconSoundOn: $("iconSoundOn"), iconSoundOff: $("iconSoundOff"), soundStateLabel: $("soundStateLabel"),
     volumeSlider: $("volumeSlider"), volPercent: $("volPercent"), sfxToggleBtn: $("sfxToggleBtn"), synthMusicBtn: $("synthMusicBtn"),
-    optsBtn: $("optsBtn"), closeOptsBtn: $("closeOptsBtn"), pause: $("pauseBtn"),
+    optsBtn: $("optsBtn"), pause: $("pauseBtn"),
     badgeSurge: $("badgeSurge"), surgeLabel: $("surgeLabel"), barSurge: $("barSurge"),
     badgeShield: $("badgeShield"), shieldLabel: $("shieldLabel"),
     badgeSlowMo: $("badgeSlowMo"), barSlowMo: $("barSlowMo"),
@@ -36,23 +42,21 @@ export function createHudController({ sfx, engine, pipeline }) {
     btnDpadLeft: $("btnDpadLeft"), btnDpadRight: $("btnDpadRight"), btnDpadFlip: $("btnDpadFlip"),
     surgeFab: $("surgeFab"), telemetryPill: $("telemetryPill"),
     arcHud: $("arcHud"), arcSpeedPath: $("arcSpeedPath"), arcSurgePath: $("arcSurgePath"), arcMach: $("arcMach"), arcSub: $("arcSub"),
-    flipHint: $("flipHintKey"), laneHint: $("laneHintKey"), surgeHint: $("surgeHintKey"),
-    flipHintDesc: $("flipHintDesc"), laneHintDesc: $("laneHintDesc"), surgeHintDesc: $("surgeHintDesc"),
-    upgradeBankVal: $("upgradeBankVal"), skinsBankVal: $("skinsBankVal"),
+    upgradeBankVal: $("upgradeBankVal"),
     lvlShield: $("lvlShield"), buyShieldBtn: $("buyShieldBtn"),
     lvlSlow: $("lvlSlow"), buySlowBtn: $("buySlowBtn"),
     lvlMag: $("lvlMag"), buyMagBtn: $("buyMagBtn"),
     lvlSurge: $("lvlSurge"), buySurgeBtn: $("buySurgeBtn"),
     chassisPills: $("chassisPills"), trailPills: $("trailPills"),
     achGrid: $("achGrid"), lifeStats: $("lifeStats"), historyList: $("historyList"),
-    langPills: $("langPills"), tierPills: $("tierPills"), touchModePills: $("touchModePills"),
+    langPills: $("langPills"), presetCards: $("presetCards"), touchModePills: $("touchModePills"),
+    advToggleBtn: $("advToggleBtn"), advPanel: $("advPanel"),
     drsToggleBtn: $("drsToggleBtn"), ghostToggleBtn: $("ghostToggleBtn"),
     motionToggleBtn: $("motionToggleBtn"), telemetryToggleBtn: $("telemetryToggleBtn"),
     swipeSlider: $("swipeSlider"), swipeVal: $("swipeVal"),
   };
 
   let calloutTimer = 0;
-
   const getLangPack = () => I18N[SaveStore.get().lang] || I18N.en;
 
   function triggerCallout(text, color = "#35f0c8") {
@@ -62,7 +66,7 @@ export function createHudController({ sfx, engine, pipeline }) {
     void ui.callout.offsetWidth;
     ui.callout.classList.add("show");
     clearTimeout(calloutTimer);
-    calloutTimer = setTimeout(() => ui.callout.classList.remove("show"), 1050);
+    calloutTimer = setTimeout(() => ui.callout.classList.remove("show"), 1150);
   }
 
   function flashAnomaly(reducedMotion) {
@@ -71,21 +75,17 @@ export function createHudController({ sfx, engine, pipeline }) {
     requestAnimationFrame(() => requestAnimationFrame(() => ui.anomalyFlash.classList.remove("flash")));
   }
 
-  // Safe DOM-based modal updater (DOM-only safe nodes)
-  function showModal(tag, title, descContent, btnText, keepGuide = true, showShare = false) {
+  function showModal(tag, title, descContent, btnText, showShare = false) {
     ui.tag.textContent = tag;
     ui.title.textContent = title;
-    if (typeof descContent === "string") {
-      ui.desc.textContent = descContent;
-    } else if (descContent instanceof Node) {
-      ui.desc.replaceChildren(descContent);
-    }
+    if (typeof descContent === "string") ui.desc.textContent = descContent;
+    else if (descContent instanceof Node) ui.desc.replaceChildren(descContent);
     ui.start.textContent = btnText;
-    ui.powerupGuide.classList.toggle("hidden", !keepGuide);
     ui.shareSeedBtn.classList.toggle("hidden", !showShare);
     ui.overlay.classList.remove("hidden");
-    document.body.classList.remove("clean-lobby");
   }
+
+  function hideModal() { ui.overlay.classList.add("hidden"); }
 
   function buildGameOverSummary(finalScore, finalOrbs, bestVal, isRecord) {
     const frag = document.createDocumentFragment();
@@ -94,18 +94,34 @@ export function createHudController({ sfx, engine, pipeline }) {
       document.createTextNode("  •  Orbs "), el("strong", "", `+${finalOrbs}`),
       document.createTextNode("  •  Best "), el("strong", "", pad(bestVal))
     );
-    if (isRecord) {
-      frag.append(document.createElement("br"), el("strong", "record-badge", "NEW PERSONAL RECORD"));
-    }
+    if (isRecord) frag.append(document.createElement("br"), el("strong", "record-badge", "NEW PERSONAL RECORD"));
     return frag;
+  }
+
+  function setGameplayHudMode(inRun) {
+    document.body.classList.toggle("in-run", inRun);
+    ui.journeyBar.classList.toggle("hidden", !inRun);
+  }
+
+  function updateJourneyBar(sectorIdx, sectorProg) {
+    const sec = SECTORS[sectorIdx % SECTORS.length];
+    ui.journeySectorName.textContent = `SECTOR ${sectorIdx + 1} • ${sec.name}`;
+    ui.journeySectorName.style.color = sec.accent;
+    const totalPct = Math.min(100, ((sectorIdx + sectorProg) / SECTORS.length) * 100);
+    ui.journeyShip.style.left = `${totalPct}%`;
+    const nodes = ui.journeyBar.querySelectorAll(".journey-node");
+    nodes.forEach((n, i) => {
+      n.classList.toggle("done", i < sectorIdx);
+      n.classList.toggle("active", i === sectorIdx);
+    });
   }
 
   function applyLanguage(currentPhase) {
     const t = getLangPack();
     ui.lblScore.textContent = t.score; ui.lblBest.textContent = t.best;
     ui.lblBank.textContent = t.bank; ui.lblSpeed.textContent = t.speed;
-    ui.flipHintDesc.textContent = t.flipDesc; ui.laneHintDesc.textContent = t.laneDesc; ui.surgeHintDesc.textContent = t.surgeDesc;
-    if (currentPhase === PHASE.MENU) { ui.desc.textContent = t.desc; ui.start.textContent = t.play; }
+    ui.lobbyDesc.textContent = t.desc;
+    if (currentPhase === PHASE.MENU && !ui.lobbyLaunchBtn.disabled) ui.lobbyLaunchBtn.textContent = t.play;
     for (const b of ui.langPills.querySelectorAll(".opt-pill")) b.classList.toggle("active", b.dataset.lang === SaveStore.get().lang);
   }
 
@@ -121,7 +137,8 @@ export function createHudController({ sfx, engine, pipeline }) {
   function refreshProgressionUI() {
     const s = SaveStore.get();
     ui.high.textContent = pad(s.bestScore); ui.orbs.textContent = String(s.orbBank);
-    ui.upgradeBankVal.textContent = String(s.orbBank); ui.skinsBankVal.textContent = String(s.orbBank);
+    ui.lobbyBest.textContent = pad(s.bestScore); ui.lobbyBank.textContent = String(s.orbBank);
+    ui.upgradeBankVal.textContent = String(s.orbBank);
     const cfg = [["shield", ui.lvlShield, ui.buyShieldBtn, 50], ["slow", ui.lvlSlow, ui.buySlowBtn, 40], ["mag", ui.lvlMag, ui.buyMagBtn, 40], ["surge", ui.lvlSurge, ui.buySurgeBtn, 50]];
     for (const [k, lbl, btn, base] of cfg) {
       const lv = s.upgrades[k] || 0, cost = base * (lv + 1);
@@ -139,30 +156,25 @@ export function createHudController({ sfx, engine, pipeline }) {
       b.classList.toggle("active", s.trail === idx);
     }
 
-    // Achievements (DOM-safe)
     const achNodes = ACHIEVEMENTS.map((a) => el("div", `ach-chip ${(s.achievements & a.mask) ? "unlocked" : ""}`, a.label));
     ui.achGrid.replaceChildren(...achNodes);
 
-    // Lifetime stats (DOM-safe)
     const statsData = [
       ["RUNS", s.lifetime.runs], ["ORBS", s.lifetime.orbs],
       ["RINGS", s.lifetime.rings || 0], ["NEAR MISS", s.lifetime.nearMisses],
     ];
-    const statNodes = statsData.map(([lbl, val]) => {
+    ui.lifeStats.replaceChildren(...statsData.map(([lbl, val]) => {
       const box = el("div", "life-box");
       box.append(el("span", "", lbl), el("strong", "", val));
       return box;
-    });
-    ui.lifeStats.replaceChildren(...statNodes);
+    }));
 
-    // Run history (DOM-safe)
     if (s.history.length) {
-      const rows = s.history.map((r) => {
+      ui.historyList.replaceChildren(...s.history.map((r) => {
         const row = el("div", "hist-row");
         row.append(el("span", "", `${r.mode} • ${r.ts}`), el("strong", "", `${pad(r.score)} (+${r.orbs})`));
         return row;
-      });
-      ui.historyList.replaceChildren(...rows);
+      }));
     } else {
       ui.historyList.replaceChildren(el("div", "hist-empty", "No runs recorded yet."));
     }
@@ -171,20 +183,17 @@ export function createHudController({ sfx, engine, pipeline }) {
   function syncTouchUI(touchMode) {
     ui.touchZones.classList.toggle("hidden", !(Platform.isMobile && touchMode === 1));
     ui.dpadOverlay.classList.toggle("hidden", touchMode !== 2);
-    if (Platform.isMobile) {
-      ui.flipHint.textContent = touchMode === 2 ? "D-PAD FLIP" : touchMode === 1 ? "RIGHT TAP" : "TAP SCREEN";
-      ui.laneHint.textContent = touchMode === 2 ? "D-PAD ← →" : touchMode === 1 ? "LEFT TAP" : "SWIPE ← →";
-      ui.surgeHint.textContent = "⚡ SURGE BTN";
-    } else {
-      ui.flipHint.textContent = touchMode === 2 ? "D-PAD / SPACE" : touchMode === 1 ? "RIGHT / SPACE" : "SPACE / TAP";
-      ui.laneHint.textContent = touchMode === 2 ? "D-PAD / ← →" : touchMode === 1 ? "LEFT / ← →" : "← → / SWIPE";
-      ui.surgeHint.textContent = "E / SHIFT";
+    for (const btn of ui.touchModePills.querySelectorAll(".touch-card")) {
+      btn.classList.toggle("active", Number(btn.dataset.mode) === touchMode);
     }
-    for (const btn of ui.touchModePills.querySelectorAll(".opt-pill")) btn.classList.toggle("active", Number(btn.dataset.mode) === touchMode);
   }
 
-  function syncTierPills(tier) {
-    for (const btn of ui.tierPills.querySelectorAll(".opt-pill")) btn.classList.toggle("active", Number(btn.dataset.tier) === tier);
+  function syncPresetCards(tier) {
+    // Map tier 0 -> preset 0 (Battery), tier 1/2 -> preset 2 (Balanced), tier 3 -> preset 3 (120Hz Pro)
+    const activePreset = tier <= 0 ? 0 : tier >= 3 ? 3 : 2;
+    for (const btn of ui.presetCards.querySelectorAll(".preset-card")) {
+      btn.classList.toggle("active", Number(btn.dataset.tier) === activePreset);
+    }
   }
 
   function syncDrsAndTelemetryUI() {
@@ -208,7 +217,7 @@ export function createHudController({ sfx, engine, pipeline }) {
   function updateTelemetry(avgMs, thermalLoad) {
     if (!SaveStore.get().showTelemetry) return;
     const fps = Math.round(1000 / Math.max(4, avgMs));
-    const eng = engine.isWasm() ? "WASM SIMD" : "JS v6";
+    const eng = engine.isWasm() ? "WASM SIMD" : "JS v7";
     const dpr = pipeline.getAppliedPr().toFixed(2);
     const drs = Math.round(pipeline.getAppliedDrs() * 100);
     const th = thermalLoad > 0.35 ? " • THRM" : "";
@@ -216,8 +225,8 @@ export function createHudController({ sfx, engine, pipeline }) {
   }
 
   return {
-    ui, getLangPack, triggerCallout, flashAnomaly, showModal, buildGameOverSummary,
-    applyLanguage, syncSoundUI, refreshProgressionUI, syncTouchUI, syncTierPills,
-    syncDrsAndTelemetryUI, syncGhostUI, updateTelemetry,
+    ui, getLangPack, triggerCallout, flashAnomaly, showModal, hideModal, buildGameOverSummary,
+    setGameplayHudMode, updateJourneyBar, applyLanguage, syncSoundUI, refreshProgressionUI,
+    syncTouchUI, syncPresetCards, syncDrsAndTelemetryUI, syncGhostUI, updateTelemetry,
   };
 }
