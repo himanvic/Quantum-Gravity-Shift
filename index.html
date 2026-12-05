@@ -11,16 +11,17 @@
     <meta name="description" content="Quantum Shift v3.0 — Wormhole & Black Hole 3D gravity-flipping arcade runner powered by C++20 / WASM SIMD and Three.js r187." />
     <title>QUANTUM SHIFT</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="css/style.css?v=4.2" />
+    <link rel="stylesheet" href="css/style.css?v=5.0" />
     <script type="importmap">
       {
         "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
         }
       }
     </script>
-    <script src="js/qgs_core.js?v=4.2" defer></script>
-    <script type="module" src="js/app.js?v=4.2"></script>
+    <script src="js/qgs_core.js?v=5.0" defer></script>
+    <script type="module" src="js/app.js?v=5.0"></script>
   </head>
   <body>
     <main id="viewport-container">
@@ -58,13 +59,26 @@
         <span class="surge-fab-text">SURGE</span>
       </button>
 
+      
+      <div class="arc-hud hidden" id="arcHud" aria-hidden="true">
+        <svg viewBox="0 0 220 74" class="arc-svg">
+          <path class="arc-track" d="M 22 62 A 96 96 0 0 1 198 62" />
+          <path class="arc-speed" id="arcSpeedPath" d="M 22 62 A 96 96 0 0 1 198 62" />
+          <path class="arc-track-inner" d="M 38 64 A 78 78 0 0 1 182 64" />
+          <path class="arc-surge" id="arcSurgePath" d="M 38 64 A 78 78 0 0 1 182 64" />
+        </svg>
+        <div class="arc-readout">
+          <span class="arc-mach" id="arcMach">1.0x</span>
+          <span class="arc-sub" id="arcSub">MACH</span>
+        </div>
+      </div>
       <div class="telemetry-pill hidden" id="telemetryPill" aria-hidden="true">60 FPS &bull; JS &bull; 100%</div>
 
       <header class="hud-layer">
         <div class="hud-top">
           <div class="brand">
             <span class="brand-mark"></span>
-            <span class="brand-title">QUANTUM SHIFT <small class="ver-tag">v4</small></span>
+            <span class="brand-title">QUANTUM SHIFT <small class="ver-tag">v5</small></span>
           </div>
           <div class="hud-stats">
             <div class="stat-pill"><span class="stat-label" id="lblScore">SCORE</span><span class="stat-value" id="uiScore">0000</span></div>
@@ -124,7 +138,7 @@
 
       <div class="modal-overlay" id="modalOverlay">
         <div class="modal-card">
-          <div class="modal-eyebrow" id="modalTag">C++20 / WASM SIMD &bull; THREE.JS WEBGL2</div>
+          <div class="modal-eyebrow" id="modalTag">NEXT-GEN 2026 &bull; PBR HDR BLOOM</div>
           <h1 class="modal-title" id="modalTitle">QUANTUM SHIFT</h1>
           <p class="modal-desc" id="modalDesc">Flip gravity, charge Quantum Surge, and survive sudden Wormhole &amp; Black Hole breaches mid-run as warp portals open ahead.</p>
           <div class="mode-strip" id="modeStrip">

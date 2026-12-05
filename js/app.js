@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(Math.floor(Math.max(0, n))).padStart(4, "0");
@@ -177,7 +182,8 @@ class SoundEffects {
   flip(toCeil, pan = 0) { this.tone(toCeil ? 260 : 520, toCeil ? 580 : 230, 0.11, "triangle", 0.14, pan, true); }
   lane(pan = 0) { this.tone(360, 440, 0.06, "sine", 0.09, pan, true); }
   orb(combo, pan = 0) { const f = 520 + Math.min(14, combo) * 42; this.tone(f, f * 1.45, 0.13, "sine", 0.15, pan, true); }
-  nearMiss(pan = 0) { this.tone(740, 1080, 0.09, "triangle", 0.12, pan, true); }
+  nearMiss(pan = 0) { this.tone(920, 290, 0.19, "triangle", 0.14, pan, true); this.tone(540, 180, 0.22, "sine", 0.09, -pan * 0.5, true); }
+  smash(pan = 0) { this.tone(210, 52, 0.24, "sawtooth", 0.22, pan, true); this.tone(1180, 320, 0.14, "square", 0.11, pan, true); }
   ringPass(pan = 0) { this.tone(440, 880, 0.18, "triangle", 0.16, pan, true); this.tone(660, 1320, 0.22, "sine", 0.11, pan, true); }
   surgeStart() { this.tone(110, 46, 0.45, "sawtooth", 0.22, 0, true); this.tone(330, 990, 0.36, "triangle", 0.18, 0, true); }
   anomalyTelegraph() { this.tone(80, 260, 1.1, "sawtooth", 0.12, 0, true); }
@@ -673,6 +679,7 @@ const ui = {
   touchZones: $("touchZones"), dpadOverlay: $("dpadOverlay"),
   btnDpadLeft: $("btnDpadLeft"), btnDpadRight: $("btnDpadRight"), btnDpadFlip: $("btnDpadFlip"),
   surgeFab: $("surgeFab"), telemetryPill: $("telemetryPill"),
+  arcHud: $("arcHud"), arcSpeedPath: $("arcSpeedPath"), arcSurgePath: $("arcSurgePath"), arcMach: $("arcMach"), arcSub: $("arcSub"),
   flipHint: $("flipHintKey"), laneHint: $("laneHintKey"), surgeHint: $("surgeHintKey"),
   flipHintDesc: $("flipHintDesc"), laneHintDesc: $("laneHintDesc"), surgeHintDesc: $("surgeHintDesc"),
   upgradeBankVal: $("upgradeBankVal"), skinsBankVal: $("skinsBankVal"),
@@ -697,22 +704,143 @@ catch (_) { try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false 
 const scene = new THREE.Scene();
 const bgColorObj = new THREE.Color(BIOMES[0].bg);
 scene.background = bgColorObj;
-scene.fog = new THREE.FogExp2(BIOMES[0].bg, 0.0165);
+scene.fog = new THREE.FogExp2(BIOMES[0].bg, 0.0145);
 
-const cam = new THREE.PerspectiveCamera(72, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 160);
-scene.add(new THREE.AmbientLight(0xd8c8ff, 0.78));
-const keyLight = new THREE.DirectionalLight(0xffffff, 0.9); keyLight.position.set(4, 9, 6); scene.add(keyLight);
+const cam = new THREE.PerspectiveCamera(72, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 180);
 
-// === MORPHING 3D TUNNEL (Square Grid <-> Circular 360° Wormhole / Hyper-Tube) ===
+// === PHASE A: HDR ACES FILMIC + PMREM IBL ENVIRONMENT ===
+if (renderer) {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+  } catch (_) {}
+}
+
+scene.add(new THREE.AmbientLight(0xd8c8ff, 0.55));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.15); keyLight.position.set(4, 10, 8); scene.add(keyLight);
+const thrusterLight = new THREE.PointLight(0x35f0c8, 3.8, 16, 1.6); scene.add(thrusterLight);
+const impactLight = new THREE.PointLight(0xff3d7f, 0, 22, 1.5); scene.add(impactLight);
+
+// === PROCEDURAL PBR TEXTURES (Wet Obsidian Track + Armored Hazard Chevrons) ===
+function makeTrackTextures() {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#0b0818"; ctx.fillRect(0, 0, 512, 512);
+  // Wet brushed obsidian panel grid
+  ctx.strokeStyle = "rgba(169, 139, 255, 0.24)"; ctx.lineWidth = 3;
+  for (let i = 0; i <= 512; i += 128) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+  }
+  // Lane divider neon guide strips
+  ctx.fillStyle = "rgba(53, 240, 200, 0.32)";
+  ctx.fillRect(168, 0, 4, 512); ctx.fillRect(340, 0, 4, 512);
+  // Subtle micro-tech circuit details
+  ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+  for (let y = 16; y < 512; y += 64) { ctx.fillRect(24, y, 92, 6); ctx.fillRect(396, y, 92, 6); }
+
+  const r = document.createElement("canvas"); r.width = 256; r.height = 256;
+  const rctx = r.getContext("2d");
+  rctx.fillStyle = "#363636"; rctx.fillRect(0, 0, 256, 256); // Glossy wet base
+  rctx.fillStyle = "#181818";
+  for (let i = 0; i < 40; i++) rctx.fillRect((i * 53) % 256, (i * 97) % 256, 48, 22); // Wet reflection puddles
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1, 16);
+  const rough = new THREE.CanvasTexture(r);
+  rough.wrapS = rough.wrapT = THREE.RepeatWrapping; rough.repeat.set(2, 24);
+  return { map, rough };
+}
+
+function makeHazardTexture() {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#1a0a18"; ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = "#ff3d7f"; ctx.lineWidth = 18;
+  for (let i = -256; i < 512; i += 52) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 256, 256); ctx.stroke();
+  }
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.strokeRect(8, 8, 240, 240);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const trackTex = makeTrackTextures();
+const hazardTex = makeHazardTexture();
+
+// === HDR POST-PROCESSING PIPELINE (UnrealBloomPass + Dynamic Chromatic Aberration) ===
+let composer = null, bloomPass = null, chromaPass = null, postEnabled = false;
+const ChromaShader = {
+  uniforms: { tDiffuse: { value: null }, uAmount: { value: 0.0012 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uAmount; varying vec2 vUv;
+    void main(){
+      vec2 d = vUv - 0.5;
+      float dist = length(d);
+      vec2 off = d * dist * uAmount;
+      float r = texture2D(tDiffuse, vUv + off).r;
+      float g = texture2D(tDiffuse, vUv).g;
+      float b = texture2D(tDiffuse, vUv - off).b;
+      gl_FragColor = vec4(r, g, b, 1.0);
+    }`,
+};
+
+function initPostProcessing() {
+  if (!renderer) return;
+  try {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, cam));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.62, 0.35, 0.68);
+    composer.addPass(bloomPass);
+    chromaPass = new ShaderPass(ChromaShader);
+    composer.addPass(chromaPass);
+    postEnabled = true;
+  } catch (_) {
+    composer = null; postEnabled = false;
+  }
+}
+initPostProcessing();
+
+// === SCULPTED 3D CYBER-MEGASTRUCTURE TUNNEL + DISTANT SKYLINE ===
 const tunnelGroup = new THREE.Group(); scene.add(tunnelGroup);
-const tunnelMat = new THREE.LineBasicMaterial({ color: BIOMES[0].line, transparent: true, opacity: 0.56 });
+const tunnelMat = new THREE.LineBasicMaterial({ color: BIOMES[0].line, transparent: true, opacity: 0.68 });
 const floorMats = [
-  new THREE.MeshBasicMaterial({ color: BIOMES[0].floor, transparent: true, opacity: 0.34, side: THREE.DoubleSide }),
-  new THREE.MeshBasicMaterial({ color: BIOMES[0].floor, transparent: true, opacity: 0.34, side: THREE.DoubleSide }),
+  new THREE.MeshStandardMaterial({ color: BIOMES[0].floor, map: trackTex.map, roughnessMap: trackTex.rough, roughness: 0.24, metalness: 0.72, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
+  new THREE.MeshStandardMaterial({ color: BIOMES[0].floor, map: trackTex.map, roughnessMap: trackTex.rough, roughness: 0.26, metalness: 0.72, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
 ];
-const planeGeo = new THREE.PlaneGeometry(7.6, 128);
+const planeGeo = new THREE.PlaneGeometry(7.8, 128);
 const floorMesh = new THREE.Mesh(planeGeo, floorMats[0]); floorMesh.rotation.x = -Math.PI / 2; floorMesh.position.set(0, 0, -54); tunnelGroup.add(floorMesh);
 const ceilMesh = new THREE.Mesh(planeGeo, floorMats[1]); ceilMesh.rotation.x = Math.PI / 2; ceilMesh.position.set(0, H, -54); tunnelGroup.add(ceilMesh);
+
+// Sculpted Architectural Arch Pillars (Instanced) + Distant Cyber-Skyline Towers
+const ARCH_COUNT = 26;
+const archMat = new THREE.MeshStandardMaterial({ color: 0x16102b, metalness: 0.85, roughness: 0.28 });
+const archInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 4.3, 0.42), archMat, ARCH_COUNT * 2);
+archInst.frustumCulled = false; tunnelGroup.add(archInst);
+const archDummy = new THREE.Object3D();
+for (let i = 0; i < ARCH_COUNT; i++) {
+  const z = 4 - i * 4.8;
+  archDummy.position.set(-4.05, 2.0, z); archDummy.updateMatrix(); archInst.setMatrixAt(i * 2, archDummy.matrix);
+  archDummy.position.set(4.05, 2.0, z); archDummy.updateMatrix(); archInst.setMatrixAt(i * 2 + 1, archDummy.matrix);
+}
+archInst.instanceMatrix.needsUpdate = true;
+
+const SKY_COUNT = 44;
+const skyMat = new THREE.MeshStandardMaterial({ color: 0x0d0820, emissive: 0x1b0f3b, emissiveIntensity: 0.75, metalness: 0.6, roughness: 0.4 });
+const skylineInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 26, 2.6), skyMat, SKY_COUNT);
+skylineInst.frustumCulled = false; tunnelGroup.add(skylineInst);
+for (let i = 0; i < SKY_COUNT; i++) {
+  const side = (i % 2 === 0) ? -1 : 1;
+  const x = side * (11 + (i % 5) * 4.2), z = 8 - Math.floor(i / 2) * 5.8;
+  archDummy.position.set(x, -2 + ((i * 7) % 10), z);
+  archDummy.scale.set(1, 0.7 + ((i * 13) % 10) * 0.12, 1);
+  archDummy.updateMatrix(); skylineInst.setMatrixAt(i, archDummy.matrix);
+}
+skylineInst.instanceMatrix.needsUpdate = true;
 
 // 32 Morphing Rings (each ring has 16 perimeter segments interpolating smoothly between square and circle)
 const RING_COUNT = 32, RING_SEGS = 16;
@@ -734,6 +862,8 @@ for (let s = 0; s < RING_SEGS; s++) {
 
 function updateMorphTunnel(scroll, roundness, bendX, bendY, twist) {
   floorMesh.visible = roundness < 0.85; ceilMesh.visible = roundness < 0.85;
+  archInst.visible = roundness < 0.65;
+  trackTex.map.offset.y = -scroll * 0.25;
   floorMats[0].opacity = 0.34 * (1 - roundness); floorMats[1].opacity = 0.34 * (1 - roundness);
   tunnelGroup.position.z = scroll;
 
@@ -770,11 +900,34 @@ const singularityGroup = new THREE.Group();
 singularityGroup.position.set(0, 2, -76);
 singularityGroup.visible = false;
 scene.add(singularityGroup);
-const bhCore = new THREE.Mesh(new THREE.SphereGeometry(5.2, 24, 24), new THREE.MeshBasicMaterial({ color: 0x020106 }));
-const bhDiskInner = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.55, 12, 48), new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: 0.92 }));
-const bhDiskOuter = new THREE.Mesh(new THREE.TorusGeometry(10.2, 0.35, 10, 48), new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.65 }));
-const whPortal = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.45, 12, 48), new THREE.MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.88 }));
-bhDiskInner.rotation.x = 0.28; bhDiskOuter.rotation.x = -0.22;
+const bhShaderMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { uTime: { value: 0 }, uColorA: { value: new THREE.Color(0xff8a3d) }, uColorB: { value: new THREE.Color(0xf43f5e) } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform float uTime; uniform vec3 uColorA; uniform vec3 uColorB; varying vec2 vUv;
+    void main(){
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p);
+      float a = atan(p.y, p.x);
+      // Schwarzschild dark event horizon core
+      if (r < 0.36) { gl_FragColor = vec4(0.005, 0.002, 0.012, 1.0); return; }
+      // Hot gravitational lensing photon ring
+      float photon = exp(-pow((r - 0.40) * 14.0, 2.0)) * 2.2;
+      // Swirling volumetric accretion plasma
+      float swirl = sin(a * 6.0 - uTime * 4.5 + r * 14.0) * 0.5 + 0.5;
+      float swirl2 = cos(a * 3.0 + uTime * 3.2 - r * 10.0) * 0.5 + 0.5;
+      float disk = exp(-pow((r - 0.56) * 4.8, 2.0)) * (0.55 + 0.45 * swirl * swirl2);
+      float halo = exp(-pow((r - 0.72) * 3.5, 2.0)) * 0.45;
+      vec3 col = mix(uColorB, uColorA, swirl) * (disk * 1.8 + halo) + vec3(1.0, 0.92, 0.8) * photon;
+      float alpha = clamp(photon + disk + halo, 0.0, 1.0) * smoothstep(1.0, 0.78, r);
+      gl_FragColor = vec4(col, alpha);
+    }`,
+});
+const bhCore = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), bhShaderMat);
+const bhDiskInner = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.28, 12, 48), new THREE.MeshBasicMaterial({ color: 0xffb938, transparent: true, opacity: 0.75 }));
+const bhDiskOuter = new THREE.Mesh(new THREE.TorusGeometry(10.0, 0.18, 10, 48), new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.55 }));
+const whPortal = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.45, 12, 48), new THREE.MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.92 }));
+bhDiskInner.rotation.x = 1.18; bhDiskOuter.rotation.x = 1.24;
 singularityGroup.add(bhCore, bhDiskInner, bhDiskOuter, whPortal);
 
 // === 3D SWIRLING WARP PORTAL GATE (Opens ahead & rushes over camera on entry/exit!) ===
@@ -820,33 +973,106 @@ function burst(x, y, n, hex, spd) {
   for (let i = 0; i < count; i++) emit(x, y, 0, (Math.random() - 0.5) * spd, (Math.random() - 0.5) * spd, (Math.random() - 0.5) * spd, hex);
 }
 
-// Player Ship (3 Unlockable Chassis) + Shield + Reticle + Ghost
+// === MULTI-PART NEXT-GEN STARFIGHTER ASSEMBLY + 3 HANGAR CHASSIS ===
 const player = new THREE.Group(); scene.add(player);
 const chassisGeos = [
-  new THREE.OctahedronGeometry(0.42, 0),
-  new THREE.ConeGeometry(0.42, 0.95, 4),
-  new THREE.TorusKnotGeometry(0.26, 0.09, 36, 8),
+  new THREE.ConeGeometry(0.32, 1.28, 6),      // OCTA -> Sleek Starfighter Nose
+  new THREE.ConeGeometry(0.46, 1.18, 4),      // DELTA -> Heavy Interceptor
+  new THREE.TorusKnotGeometry(0.26, 0.085, 40, 8), // VORTEX -> Quantum Core
 ];
-const playerMat = new THREE.MeshStandardMaterial({ color: ACCENT.player, emissive: 0x105548, metalness: 0.35, roughness: 0.2 });
+const playerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x0f5c4e, emissiveIntensity: 0.55, metalness: 0.82, roughness: 0.18 });
+const wingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x164e63, emissiveIntensity: 0.45, metalness: 0.88, roughness: 0.22 });
+const canopyMat = new THREE.MeshStandardMaterial({ color: 0x020617, emissive: 0x35f0c8, emissiveIntensity: 0.35, metalness: 0.95, roughness: 0.08 });
+const thrusterMat = new THREE.MeshBasicMaterial({ color: 0x35f0c8, transparent: true, opacity: 0.92 });
+
 let coreMesh = new THREE.Mesh(chassisGeos[0], playerMat);
-let coreEdge = new THREE.LineSegments(new THREE.EdgesGeometry(chassisGeos[0]), new THREE.LineBasicMaterial({ color: ACCENT.edge }));
-player.add(coreMesh, coreEdge);
+coreMesh.rotation.x = -Math.PI / 2;
+let coreEdge = new THREE.LineSegments(new THREE.EdgesGeometry(chassisGeos[0]), new THREE.LineBasicMaterial({ color: ACCENT.player, transparent: true, opacity: 0.75 }));
+coreEdge.rotation.copy(coreMesh.rotation);
+
+const wingGeo = new THREE.BoxGeometry(1.18, 0.06, 0.52);
+const wingsMesh = new THREE.Mesh(wingGeo, wingMat); wingsMesh.position.set(0, -0.02, 0.18);
+const canopyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), canopyMat);
+canopyMesh.scale.set(0.85, 0.65, 1.6); canopyMesh.position.set(0, 0.14, -0.05);
+const thrusterGeo = new THREE.ConeGeometry(0.11, 0.55, 10);
+const thrusterL = new THREE.Mesh(thrusterGeo, thrusterMat); thrusterL.rotation.x = Math.PI / 2; thrusterL.position.set(-0.22, -0.02, 0.66);
+const thrusterR = new THREE.Mesh(thrusterGeo, thrusterMat); thrusterR.rotation.x = Math.PI / 2; thrusterR.position.set(0.22, -0.02, 0.66);
+player.add(coreMesh, coreEdge, wingsMesh, canopyMesh, thrusterL, thrusterR);
 
 function applyChassisSkin(idx) {
   const g = chassisGeos[idx % chassisGeos.length];
   coreMesh.geometry = g;
   coreEdge.geometry.dispose();
   coreEdge.geometry = new THREE.EdgesGeometry(g);
-  coreMesh.rotation.set(idx === 1 ? -Math.PI / 2 : 0, 0, 0);
+  const isVortex = idx === 2;
+  coreMesh.rotation.set(isVortex ? 0 : -Math.PI / 2, 0, 0);
   coreEdge.rotation.copy(coreMesh.rotation);
+  wingsMesh.visible = !isVortex;
+  canopyMesh.visible = !isVortex;
 }
 
-const shieldBubble = new THREE.Mesh(new THREE.IcosahedronGeometry(0.68, 1), new THREE.MeshBasicMaterial({ color: ACCENT.shield, wireframe: true, transparent: true, opacity: 0.52 }));
+const shieldBubble = new THREE.Mesh(new THREE.IcosahedronGeometry(0.76, 1), new THREE.MeshBasicMaterial({ color: ACCENT.shield, wireframe: true, transparent: true, opacity: 0.55 }));
 shieldBubble.visible = false; player.add(shieldBubble);
-const reticle = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 24), new THREE.MeshBasicMaterial({ color: ACCENT.player, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+const reticle = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.48, 28), new THREE.MeshBasicMaterial({ color: ACCENT.player, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
 reticle.rotation.x = -Math.PI / 2; scene.add(reticle);
 const ghostMesh = new THREE.Mesh(chassisGeos[0], new THREE.MeshBasicMaterial({ color: ACCENT.ghost, wireframe: true, transparent: true, opacity: 0.48 }));
-ghostMesh.visible = false; scene.add(ghostMesh);
+ghostMesh.rotation.x = -Math.PI / 2; ghostMesh.visible = false; scene.add(ghostMesh);
+
+// === PHASE B: 3D PHYSICAL SHATTER DEBRIS SYSTEM (64 Instanced PBR Shards) ===
+const MAX_DEBRIS = 64;
+const debrisInst = new THREE.InstancedMesh(
+  new THREE.TetrahedronGeometry(0.22, 0),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x331122, metalness: 0.7, roughness: 0.25 }),
+  MAX_DEBRIS
+);
+debrisInst.count = MAX_DEBRIS; debrisInst.frustumCulled = false; scene.add(debrisInst);
+const debPos = new Float32Array(MAX_DEBRIS * 3), debVel = new Float32Array(MAX_DEBRIS * 3), debRot = new Float32Array(MAX_DEBRIS * 3), debLife = new Float32Array(MAX_DEBRIS);
+const debDummy = new THREE.Object3D(), debCol = new THREE.Color();
+let debPtr = 0;
+for (let i = 0; i < MAX_DEBRIS; i++) { debDummy.position.set(0, -999, 0); debDummy.updateMatrix(); debrisInst.setMatrixAt(i, debDummy.matrix); }
+debrisInst.instanceMatrix.needsUpdate = true;
+
+function spawnShatter(x, y, z, count, hex, speed = 9) {
+  debCol.setHex(hex);
+  for (let i = 0; i < count; i++) {
+    const idx = (debPtr++) % MAX_DEBRIS, k = idx * 3;
+    debPos[k] = x + (Math.random() - 0.5) * 0.6;
+    debPos[k + 1] = y + (Math.random() - 0.5) * 0.6;
+    debPos[k + 2] = z + (Math.random() - 0.5) * 0.4;
+    debVel[k] = (Math.random() - 0.5) * speed * 1.4;
+    debVel[k + 1] = (Math.random() - 0.35) * speed * 1.2;
+    debVel[k + 2] = (Math.random() - 0.2) * speed;
+    debRot[k] = Math.random() * 6; debRot[k + 1] = Math.random() * 6; debRot[k + 2] = Math.random() * 6;
+    debLife[idx] = 1.0;
+    debrisInst.setColorAt(idx, debCol);
+  }
+  if (debrisInst.instanceColor) debrisInst.instanceColor.needsUpdate = true;
+}
+
+function updateDebris(dt, flow) {
+  let any = false;
+  for (let i = 0; i < MAX_DEBRIS; i++) {
+    if (debLife[i] <= 0) continue;
+    any = true;
+    const k = i * 3;
+    debLife[i] -= dt * 1.15;
+    debPos[k] += debVel[k] * dt;
+    debPos[k + 1] += debVel[k + 1] * dt;
+    debPos[k + 2] += (debVel[k + 2] + flow * 0.45) * dt;
+    debVel[k + 1] -= 9.5 * dt;
+    debRot[k] += dt * 7; debRot[k + 1] += dt * 5;
+    if (debLife[i] <= 0) { debDummy.position.set(0, -999, 0); debDummy.scale.set(0.001, 0.001, 0.001); }
+    else {
+      debDummy.position.set(debPos[k], debPos[k + 1], debPos[k + 2]);
+      debDummy.rotation.set(debRot[k], debRot[k + 1], debRot[k + 2]);
+      const sc = 0.4 + debLife[i] * 0.9;
+      debDummy.scale.set(sc, sc, sc);
+    }
+    debDummy.updateMatrix();
+    debrisInst.setMatrixAt(i, debDummy.matrix);
+  }
+  if (any) debrisInst.instanceMatrix.needsUpdate = true;
+}
 
 // === GPU INSTANCED MESH BATCHING (<= 8 draw calls total!) ===
 const MAX_INST = 140;
@@ -854,7 +1080,7 @@ const makeInst = (geo, mat) => {
   const im = new THREE.InstancedMesh(geo, mat, MAX_INST);
   im.count = 0; im.frustumCulled = false; scene.add(im); return im;
 };
-const instBlocks = makeInst(new THREE.BoxGeometry(1.5, 1.5, 1.25), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x330519, roughness: 0.35 }));
+const instBlocks = makeInst(new THREE.BoxGeometry(1.5, 1.5, 1.25), new THREE.MeshStandardMaterial({ color: 0xffffff, map: hazardTex, emissive: 0x450a26, emissiveIntensity: 0.8, metalness: 0.62, roughness: 0.28 }));
 const instLasers = makeInst(new THREE.BoxGeometry(1.75, 1.55, 0.38), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x881337, transparent: true, opacity: 0.85 }));
 const instOrbs = makeInst(new THREE.OctahedronGeometry(0.38, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x664400, roughness: 0.2 }));
 const instRings = makeInst(new THREE.TorusGeometry(0.62, 0.09, 10, 24), new THREE.MeshBasicMaterial({ color: ACCENT.hyperRing }));
@@ -932,7 +1158,7 @@ let lastRunSeed = 1;
 let gameMode = urlParams.has("mode") ? Math.max(0, Math.min(3, Number(urlParams.get("mode")) | 0)) : 0;
 let touchMode = SaveStore.get().touchMode || 0, reducedMotion = Platform.prefersReducedMotion, swipeThreshold = 34;
 let lock = 0, lastCountdownSec = 0, calloutTimer = 0, ghostRecording = [], ghostRecTimer = 0;
-let gameOverHandled = false, mouseParX = 0, mouseParY = 0;
+let gameOverHandled = false, mouseParX = 0, mouseParY = 0, crashCamTimer = 0, impactFlash = 0;
 
 const getLangPack = () => I18N[SaveStore.get().lang] || I18N.en;
 const getDailySeed = () => { const d = new Date(); return (d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate()) >>> 0; };
@@ -1015,7 +1241,9 @@ function refreshProgressionUI() {
 function applyQualityTier(tier) {
   activeTier = Math.max(0, Math.min(3, tier));
   const cfg = TIER_CONFIG[activeTier];
-  if (renderer) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.dprCap) * appliedDrs);
+  const pr = Math.min(window.devicePixelRatio || 1, cfg.dprCap) * appliedDrs;
+  if (renderer) renderer.setPixelRatio(pr);
+  if (composer) { composer.setPixelRatio(pr); if (bloomPass) bloomPass.strength = activeTier >= 3 ? 0.72 : activeTier === 2 ? 0.56 : 0.38; }
   pg.setDrawRange(0, cfg.particles); sg.setDrawRange(0, cfg.streaks);
   engine.setQualityTier(activeTier);
   for (const btn of ui.tierPills.querySelectorAll(".opt-pill")) btn.classList.toggle("active", Number(btn.dataset.tier) === activeTier);
@@ -1059,6 +1287,7 @@ function syncDrsAndTelemetryUI() {
 function resize() {
   const w = box.clientWidth, h = Math.max(1, box.clientHeight);
   if (renderer) renderer.setSize(w, h, false);
+  if (composer) composer.setSize(w, h);
   cam.aspect = w / h; cam.updateProjectionMatrix();
   engine.setViewportAspect(cam.aspect);
 }
@@ -1075,7 +1304,7 @@ async function loadWasmWithTimeout(ms = 1800) {
   let timer = null;
   try {
     const mod = await Promise.race([
-      window.createQGS({ locateFile: (path) => `./js/${path}?v=4.2` }),
+      window.createQGS({ locateFile: (path) => `./js/${path}?v=5.0` }),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM timeout")), ms); }),
     ]);
     // Verify required exports exist before trusting WASM module
@@ -1107,7 +1336,7 @@ async function initEngine() {
     wasmCore = null;
     try { engine.enterMenu(); } catch (_) {}
   } finally {
-    ui.tag.textContent = engine.isWasm() ? "C++20 / WASM SIMD • GH PAGES" : "QUANTUM SHIFT v4.2 • JS CORE";
+    ui.tag.textContent = engine.isWasm() ? "C++20 WASM SIMD • NEXT-GEN v5.0" : "NEXT-GEN v5.0 • PBR HDR";
     ui.start.disabled = false;
     ui.start.textContent = challengeSeed ? "PLAY CHALLENGE SEED" : getLangPack().play;
   }
@@ -1117,7 +1346,7 @@ initEngine();
 function startGame(withCountdown = false) {
   if (performance.now() < lock) return;
   sfx.init(); Platform.setWakeLock(true);
-  gameOverHandled = false;
+  gameOverHandled = false; crashCamTimer = 0;
   document.body.classList.remove("clean-lobby");
   const s = SaveStore.get();
   engine.setBestScore(s.bestScore);
@@ -1142,10 +1371,13 @@ function onRunEnded(finalScore, finalOrbs) {
   gameOverHandled = true;
   lock = performance.now() + 480;
   sfx.crash(); Platform.haptic([45, 30, 80]); rumbleGamepad(0.85, 0.7, 260); Platform.setWakeLock(false);
+  crashCamTimer = reducedMotion ? 0 : 0.72; impactFlash = 1.0;
+  spawnShatter(player.position.x, player.position.y, 0, 32, ACCENT.player, 11);
+  spawnShatter(player.position.x, player.position.y, 0, 24, ACCENT.hazardEdge, 9);
   burst(player.position.x, player.position.y, 95, ACCENT.hazardEdge, 10);
   burst(player.position.x, player.position.y, 60, ACCENT.player, 8);
   player.visible = false; ghostMesh.visible = false;
-  ui.surgeFab.classList.add("hidden"); ui.anomalyBanner.classList.add("hidden");
+  ui.surgeFab.classList.add("hidden"); ui.anomalyBanner.classList.add("hidden"); ui.arcHud.classList.add("hidden");
   ui.slowmoTint.classList.remove("active"); ui.dashTint.classList.remove("active"); ui.surgeTint.classList.remove("active");
   ui.anomalyTint.classList.remove("wormhole", "blackhole");
   const isRecord = SaveStore.recordRun({
@@ -1159,7 +1391,7 @@ function onRunEnded(finalScore, finalOrbs) {
     const bestVal = SaveStore.get().bestScore, t = getLangPack();
     const badge = isRecord ? `<br><strong style="color:#ffb938">NEW PERSONAL RECORD</strong>` : "";
     showModal("RUN TERMINATED", "GRID COLLISION", `Score <strong>${pad(finalScore)}</strong> &nbsp;&bull;&nbsp; Orbs <strong>+${finalOrbs}</strong> &nbsp;&bull;&nbsp; Best <strong>${pad(bestVal)}</strong>${badge}`, t.again, false, true);
-  }, 460);
+  }, reducedMotion ? 420 : 680);
 }
 
 function togglePause() {
@@ -1417,7 +1649,7 @@ function stepSimulation(dt) {
   if (telemetryTimer >= 0.25 && SaveStore.get().showTelemetry) {
     telemetryTimer = 0;
     const fps = Math.round(1000 / Math.max(4, avgMs));
-    ui.telemetryPill.textContent = `${fps} FPS • ${engine.isWasm() ? "WASM SIMD" : "JS v4"} • DRS ${Math.round(appliedDrs * 100)}%`;
+    ui.telemetryPill.textContent = `${fps} FPS • ${engine.isWasm() ? "WASM SIMD" : "JS v5"} • DRS ${Math.round(appliedDrs * 100)}%`;
   }
 
 
@@ -1444,6 +1676,7 @@ function stepSimulation(dt) {
     const isBH = aType === ANOMALY.BLACKHOLE;
     bhCore.visible = isBH; bhDiskInner.visible = isBH; bhDiskOuter.visible = isBH; whPortal.visible = !isBH;
     singularityGroup.position.set(bendX * 16, 2 + bendY * 10, aPhase === APHASE.TELEGRAPH ? -88 : -74);
+    bhShaderMat.uniforms.uTime.value += dt;
     bhDiskInner.rotation.z += dt * 2.6; bhDiskOuter.rotation.z -= dt * 1.8; whPortal.rotation.z += dt * 3.4;
     const sc = aPhase === APHASE.TELEGRAPH ? 0.85 : 1.15;
     singularityGroup.scale.set(sc, sc, sc);
@@ -1472,10 +1705,18 @@ function stepSimulation(dt) {
     if (life[i] <= 0) pp[k + 1] = -999;
   }
   pg.attributes.position.needsUpdate = true; pg.attributes.color.needsUpdate = true;
+  updateDebris(crashCamTimer > 0 ? dt * 0.25 : dt, flow);
+  if (crashCamTimer > 0) crashCamTimer = Math.max(0, crashCamTimer - dt);
+  if (impactFlash > 0) impactFlash = Math.max(0, impactFlash - dt * 3.2);
+  impactLight.intensity = impactFlash * 9.0; impactLight.position.set(px, py, 1.2);
 
   if (activeRun || phase === PHASE.MENU) {
     player.visible = invulnT <= 0 || Math.floor(invulnT * 24) % 2 === 0;
-    coreMesh.rotation.z -= flow * dt * 0.35; coreEdge.rotation.copy(coreMesh.rotation);
+    const thrScale = 0.85 + Math.min(1.1, (flow - 12) * 0.04) + (surgeT > 0 ? 0.5 : 0) + Math.sin(performance.now() * 0.04) * 0.14;
+    thrusterL.scale.set(1, thrScale, 1); thrusterR.scale.set(1, thrScale, 1);
+    const thrCol = surgeT > 0 ? ACCENT.hyperRing : dashT > 0 ? ACCENT.dash : TRAIL_PALETTES[SaveStore.get().trail || 0];
+    thrusterMat.color.setHex(thrCol); thrusterLight.color.setHex(thrCol); thrusterLight.position.set(px, py, 0.6);
+    if ((SaveStore.get().chassis || 0) === 2) { coreMesh.rotation.z -= flow * dt * 0.35; coreEdge.rotation.copy(coreMesh.rotation); }
     shieldBubble.visible = shielded || dashT > 0 || surgeT > 0;
     if (shieldBubble.visible) {
       shieldBubble.material.color.setHex(surgeT > 0 ? ACCENT.hyperRing : dashT > 0 ? ACCENT.dash : ACCENT.shield);
@@ -1503,7 +1744,7 @@ function stepSimulation(dt) {
     if (ev & EV.SURGE_READY) { sfx.powerup("surge"); Platform.haptic([20, 20, 20]); triggerCallout("QUANTUM SURGE READY!", "#00f5d4"); }
     if (ev & EV.SURGE_START) { sfx.surgeStart(); Platform.haptic([40, 20, 60]); rumbleGamepad(0.6, 0.5, 180); burst(px, py, 65, ACCENT.hyperRing, 11); triggerCallout("QUANTUM SURGE!", "#00f5d4"); }
     if (ev & EV.SHIELD_PICKUP) { sfx.powerup("shield"); burst(px, py, 28, ACCENT.shield, 7); triggerCallout(`AEGIS x${shieldCh}`, "#35f0c8"); }
-    if (ev & EV.SHIELD_BREAK) { sfx.shieldBreak(); Platform.haptic([28, 18, 42]); rumbleGamepad(0.55, 0.4, 130); burst(px, py, 50, (ev & EV.SMASH) ? ACCENT.hyperRing : ACCENT.shield, 9); triggerCallout((ev & EV.SMASH) ? (surgeT > 0 ? "SURGE SMASH +100" : "SMASH +75") : "SHIELD SAVED", "#35f0c8"); }
+    if (ev & EV.SHIELD_BREAK) { if (ev & EV.SMASH) { sfx.smash(pan); spawnShatter(px, py, -0.5, 22, ACCENT.hazardEdge, 12); impactFlash = 0.7; } else sfx.shieldBreak(); Platform.haptic([28, 18, 42]); rumbleGamepad(0.55, 0.4, 130); burst(px, py, 50, (ev & EV.SMASH) ? ACCENT.hyperRing : ACCENT.shield, 9); triggerCallout((ev & EV.SMASH) ? (surgeT > 0 ? "SURGE SMASH +100" : "SMASH +75") : "SHIELD SAVED", "#35f0c8"); }
     if (ev & EV.SLOWMO_PICKUP) { sfx.powerup("slowmo"); burst(px, py, 28, ACCENT.slowmo, 7); triggerCallout("CHRONO WARP", "#38bdf8"); }
     if (ev & EV.MAGNET_PICKUP) { sfx.powerup("magnet"); burst(px, py, 28, ACCENT.magnet, 7); triggerCallout("ORB MAGNET", "#d946ef"); }
     if (ev & EV.DASH_PICKUP) { sfx.powerup("magnet"); burst(px, py, 32, ACCENT.dash, 8); triggerCallout("PHASE DASH", "#fb923c"); }
@@ -1549,10 +1790,21 @@ function stepSimulation(dt) {
     if (score > SaveStore.get().bestScore) ui.high.textContent = pad(score);
     ui.orbs.textContent = String(SaveStore.get().orbBank + orbs);
     ui.speed.textContent = speedMult.toFixed(1) + "x";
+    ui.arcHud.classList.remove("hidden");
+    const spdNorm = Math.max(0, Math.min(1, (speedMult - 0.8) / 2.2));
+    ui.arcSpeedPath.style.strokeDashoffset = String(224 * (1 - spdNorm));
+    const srgNorm = surgeT > 0 ? (surgePct / 100) : surgeMeter;
+    ui.arcSurgePath.style.strokeDashoffset = String(184 * (1 - Math.max(0, Math.min(1, srgNorm))));
+    ui.arcHud.classList.toggle("surge-ready", surgeReady || surgeT > 0);
+    ui.arcHud.classList.toggle("warp", warpInt > 0.25 || dashT > 0);
+    ui.arcMach.textContent = speedMult.toFixed(1) + "x";
+    ui.arcSub.textContent = surgeT > 0 ? "OVERDRIVE" : (warpInt > 0.25 ? "WARP" : "MACH");
+
   } else {
     ui.surgeFab.classList.add("hidden");
     ui.anomalyBanner.classList.add("hidden");
     ui.anomalyTint.classList.remove("wormhole", "blackhole");
+    ui.arcHud.classList.add("hidden");
   }
 }
 
@@ -1575,6 +1827,7 @@ function renderInterpolated(alpha) {
   updateMorphTunnel(scroll, round, bx, by, currVis.twist);
 
   player.position.set(px, py, 0);
+  player.rotation.z = -bank * 6.5;
   player.scale.set(1 - squash * 0.22, 1 + squash * 0.28, 1 - squash * 0.22);
 
   up.set(-Math.sin(roll), Math.cos(roll), 0);
@@ -1588,7 +1841,18 @@ function renderInterpolated(alpha) {
   cam.lookAt(look); cam.rotation.z += bank;
   cam.fov += (fov - cam.fov) * 0.22; cam.updateProjectionMatrix();
 
-  if (renderer) renderer.render(scene, cam);
+  if (crashCamTimer > 0) {
+    const cOrbit = (0.72 - crashCamTimer) * 2.1;
+    cam.position.x += Math.sin(cOrbit) * 1.4;
+    cam.position.z = 7.0 - (0.72 - crashCamTimer) * 1.6;
+    cam.lookAt(px, py, -2);
+  }
+  if (chromaPass) {
+    const warpChroma = (currVis.fov - 72) * 0.00012 + currVis.shake * 0.0045;
+    chromaPass.uniforms.uAmount.value = reducedMotion ? 0 : Math.max(0.0008, Math.min(0.012, warpChroma));
+  }
+  if (composer && postEnabled && activeTier >= 1) composer.render();
+  else if (renderer) renderer.render(scene, cam);
 }
 
 function loop(now) {

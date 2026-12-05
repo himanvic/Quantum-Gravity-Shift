@@ -31,7 +31,7 @@ dist: test wasm
 
 release: dist
 	@mkdir -p dist/release
-	@tar -czf dist/release/quantum-shift-v4.2-ghpages.tar.gz -C dist .nojekyll index.html manifest.webmanifest sw.js css js
+	@tar -czf dist/release/quantum-shift-v5.0-nextgen.tar.gz -C dist .nojekyll index.html manifest.webmanifest sw.js css js
 
 serve:
 	python3 -m http.server 8000

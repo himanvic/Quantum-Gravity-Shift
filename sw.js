@@ -1,14 +1,14 @@
-const CACHE_NAME = "quantum-shift-v4.2-ghpages";
+const CACHE_NAME = "quantum-shift-v5.0-nextgen";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./css/style.css?v=4.2",
-  "./js/app.js?v=4.2",
+  "./css/style.css?v=5.0",
+  "./js/app.js?v=5.0",
   "./manifest.webmanifest"
 ];
 const OPTIONAL_ASSETS = [
-  "./js/qgs_core.js?v=4.2",
-  "./js/qgs_core.wasm"
+  "./js/qgs_core.js?v=5.0",
+  "./js/qgs_core.wasm?v=5.0"
 ];
 
 self.addEventListener("install", (event) => {
@@ -31,9 +31,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return; // Never intercept CDN / Three.js requests
-
-  // Network-first for app shell so mobile Safari always gets fresh deploys
+  if (url.origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request).then((res) => {
       if (res && res.ok) {
