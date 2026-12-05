@@ -9,12 +9,25 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin="anonymous" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><rect width='128' height='128' rx='28' fill='%23060918'/><circle cx='64' cy='64' r='44' fill='none' stroke='%2300f5d4' stroke-width='7'/><polygon points='64,24 98,64 64,104 30,64' fill='none' stroke='%2338bdf8' stroke-width='7'/></svg>" />
+    <link rel="canonical" href="https://himanvic.github.io/Quantum-Gravity-Shift/" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><rect width='128' height='128' rx='28' fill='%23060918'/><circle cx='64' cy='64' r='44' fill='none' stroke='%2300f5d4' stroke-width='7'/><polygon points='64,24 98,64 64,104 30,64' fill='none' stroke='%2338bdf8' stroke-width='7'/><circle cx='64' cy='64' r='13' fill='%23ffb938'/></svg>" />
+    <link rel="apple-touch-icon" href="./assets/social-preview.jpg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://himanvic.github.io/Quantum-Gravity-Shift/" />
+    <meta property="og:title" content="QUANTUM SHIFT v8.0 — 3D Sci-Fi Gravity Runner" />
+    <meta property="og:description" content="Flip gravity, shatter Singularity Bosses, race friends' live ghosts, and conquer 4 sci-fi sectors powered by C++20/WASM SIMD." />
+    <meta property="og:image" content="https://himanvic.github.io/Quantum-Gravity-Shift/assets/social-preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="QUANTUM SHIFT v8.0 — 3D Sci-Fi Gravity Runner" />
+    <meta name="twitter:description" content="Flip gravity, shatter Singularity Bosses, and race friends' live ghosts in 3D." />
+    <meta name="twitter:image" content="https://himanvic.github.io/Quantum-Gravity-Shift/assets/social-preview.jpg" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="Quantum Shift v7.1 Odyssey — 3D Orbital Launch Bay, 4 Adventure Sectors, Split-Gate Route Choices, C++20/WASM SIMD &amp; Kawase Bloom." />
-    <title>QUANTUM SHIFT v7.1 — ODYSSEY</title>
+    <meta name="description" content="Quantum Shift v8.0 Odyssey — 3D Orbital Launch Bay, 4 Adventure Sectors, Split-Gate Route Choices, C++20/WASM SIMD &amp; Kawase Bloom." />
+    <title>QUANTUM SHIFT v8.0 — APEX</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="css/style.css?v=7.1" />
+    <link rel="stylesheet" href="css/style.css?v=8.0" />
     <script type="importmap">
       {
         "imports": {
@@ -23,7 +36,7 @@
         }
       }
     </script>
-    <script type="module" src="js/app.js?v=7.1"></script>
+    <script type="module" src="js/app.js?v=8.0"></script>
   </head>
   <body>
     <main id="viewport-container">
@@ -36,7 +49,7 @@
       <div class="anomaly-flash" id="anomalyFlash" aria-hidden="true"></div>
       <div class="countdown-banner hidden" id="countdownBanner" aria-live="polite"></div>
 
-      <!-- v7.1 Odyssey Journey Progress Line (Visible during active run) -->
+      <!-- v8.0 Odyssey Journey Progress Line (Visible during active run) -->
       <div class="journey-bar hidden" id="journeyBar" aria-hidden="true">
         <div class="journey-header">
           <span class="journey-sector" id="journeySectorName">SECTOR 1 &bull; ORBITAL DOCKYARD</span>
@@ -51,7 +64,7 @@
         </div>
       </div>
 
-      <!-- v7.1 Split-Gate Route Choice Signpost -->
+      <!-- v8.0 Split-Gate Route Choice Signpost -->
       <div class="split-banner hidden" id="splitBanner" aria-live="polite">
         <div class="split-opt risk"><span>&larr; LEFT LANE</span><strong>2X WARP + SURGE</strong></div>
         <div class="split-sep">CHOOSE ROUTE</div>
@@ -101,7 +114,7 @@
         <div class="hud-top">
           <div class="brand hide-in-run">
             <span class="brand-mark"></span>
-            <span class="brand-title">QUANTUM SHIFT <small class="ver-tag">v7 ODYSSEY</small></span>
+            <span class="brand-title">QUANTUM SHIFT <small class="ver-tag">v8 APEX</small></span>
           </div>
           <div class="hud-stats">
             <div class="stat-pill"><span class="stat-label" id="lblScore">SCORE</span><span class="stat-value" id="uiScore">0000</span></div>
@@ -153,13 +166,14 @@
             <div class="powerup-badge dash hidden" id="badgeDash"><span class="pu-dot"></span><span class="pu-name">DASH</span><div class="pu-bar"><div class="pu-fill" id="barDash"></div></div></div>
             <div class="powerup-badge dbl hidden" id="badgeDouble"><span class="pu-dot"></span><span class="pu-name">2X SCORE</span><div class="pu-bar"><div class="pu-fill" id="barDouble"></div></div></div>
           </div>
+          <div class="rival-badge hidden" id="rivalBadge">RIVAL AHEAD</div>
           <div class="combo-badge hidden" id="comboBadge"><span id="comboText">2x STREAK</span></div>
         </div>
       </header>
 
       <div class="floating-callout" id="floatingCallout" aria-live="polite"></div>
 
-      <!-- v7.1 Subway Surfers-Style Interactive First-Run Tutorial Overlay -->
+      <!-- v8.0 Subway Surfers-Style Interactive First-Run Tutorial Overlay -->
       <div class="tutorial-overlay hidden" id="tutorialOverlay" aria-live="assertive">
         <div class="tut-card">
           <span class="tut-badge" id="tutorialBadge">STEP 1 / 3</span>
@@ -174,9 +188,9 @@
         </div>
       </div>
 
-      <!-- v7.1 LEFT-ALIGNED FLOATING LOBBY RAIL (Leaves 70% screen open to live 3D Orbital Launch Bay!) -->
+      <!-- v8.0 LEFT-ALIGNED FLOATING LOBBY RAIL (Leaves 70% screen open to live 3D Orbital Launch Bay!) -->
       <aside class="lobby-rail" id="lobbyRail" aria-label="Launch Bay Menu">
-        <div class="rail-eyebrow" id="lobbyTag">ODYSSEY v7.1 &bull; INITIALIZING</div>
+        <div class="rail-eyebrow" id="lobbyTag">APEX v8.0 &bull; INITIALIZING</div>
         <h1 class="rail-title">QUANTUM SHIFT</h1>
         <p class="rail-desc" id="lobbyDesc">Launch from the Orbital Dockyard, choose warp shortcuts or repair conduits, and conquer 4 sci-fi sectors.</p>
 
@@ -211,7 +225,7 @@
         </div>
       </aside>
 
-      <!-- v7.1 LIVE 3D HANGAR DRAWER (Docked left so you inspect your 3D ship live on the right!) -->
+      <!-- v8.0 LIVE 3D HANGAR DRAWER (Docked left so you inspect your 3D ship live on the right!) -->
       <aside class="hangar-drawer hidden" id="hangarDrawer" aria-label="Starfighter Hangar">
         <div class="drawer-head">
           <div>
@@ -260,6 +274,10 @@
             </div>
           </div>
           <div class="drawer-section">
+            <span class="opt-label">DAILY MISSIONS (ROTATES UTC)</span>
+            <div class="missions-list" id="missionsList"></div>
+          </div>
+          <div class="drawer-section">
             <span class="opt-label">PILOT MEDALS</span>
             <div class="ach-grid" id="achGrid"></div>
           </div>
@@ -277,12 +295,13 @@
           <div class="modal-cta-row">
             <button class="primary-btn sci-btn" id="startBtn" type="button">PLAY AGAIN</button>
             <button class="secondary-btn sci-btn" id="lobbyReturnBtn" type="button">LAUNCH BAY</button>
+            <button class="secondary-btn sci-btn hidden" id="shareCardBtn" type="button">SCORE CARD</button>
             <button class="secondary-btn sci-btn hidden" id="shareSeedBtn" type="button">SHARE REPLAY</button>
           </div>
         </div>
       </div>
 
-      <!-- v7.1 REDESIGNED SETTINGS & PILOT LOG OVERLAY -->
+      <!-- v8.0 REDESIGNED SETTINGS & PILOT LOG OVERLAY -->
       <div class="modal-overlay hidden" id="settingsOverlay">
         <div class="modal-card opts-card">
           <div class="tab-bar settings-tabs" role="tablist">

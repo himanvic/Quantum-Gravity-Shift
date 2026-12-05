@@ -1,5 +1,6 @@
 import { ACHIEVEMENTS, CHASSIS_COSTS, I18N, PHASE, Platform, SECTORS, TRAIL_COSTS, pad } from "../core/constants.js";
 import { SaveStore } from "../core/save-store.js";
+import { getDailyMissions } from "../core/missions.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,13 +17,13 @@ export function createHudController({ sfx, engine, pipeline }) {
     lblScore: $("lblScore"), lblBest: $("lblBest"), lblBank: $("lblBank"), lblSpeed: $("lblSpeed"),
     lobbyRail: $("lobbyRail"), overlay: $("modalOverlay"), optsOverlay: $("optsOverlay"),
     hangarDrawer: $("hangarDrawer"), settingsOverlay: $("settingsOverlay"),
-    tag: $("modalTag"), title: $("modalTitle"), desc: $("modalDesc"), start: $("startBtn"), shareSeedBtn: $("shareSeedBtn"),
+    tag: $("modalTag"), title: $("modalTitle"), desc: $("modalDesc"), start: $("startBtn"), shareSeedBtn: $("shareSeedBtn"), shareCardBtn: $("shareCardBtn"),
     lobbyLaunchBtn: $("lobbyLaunchBtn"), lobbyHangarBtn: $("lobbyHangarBtn"), lobbySettingsBtn: $("lobbySettingsBtn"),
     closeHangarBtn: $("closeHangarBtn"), closeSettingsBtn: $("closeSettingsBtn"),
     lobbyTag: $("lobbyTag"), lobbyDesc: $("lobbyDesc"), lobbyBest: $("lobbyBest"), lobbyBank: $("lobbyBank"),
     modeStrip: $("modeStrip"), sectorPreview: $("sectorPreview"),
     journeyBar: $("journeyBar"), journeyShip: $("journeyShip"), journeySectorName: $("journeySectorName"),
-    splitBanner: $("splitBanner"),
+    splitBanner: $("splitBanner"), rivalBadge: $("rivalBadge"), missionsList: $("missionsList"),
     cleanViewBtn: $("cleanViewBtn"), fsBtn: $("fsBtn"),
     mute: $("muteBtn"), iconSoundOn: $("iconSoundOn"), iconSoundOff: $("iconSoundOff"), soundStateLabel: $("soundStateLabel"),
     volumeSlider: $("volumeSlider"), volPercent: $("volPercent"), sfxToggleBtn: $("sfxToggleBtn"), synthMusicBtn: $("synthMusicBtn"),
@@ -86,6 +87,7 @@ export function createHudController({ sfx, engine, pipeline }) {
     else if (descContent instanceof Node) ui.desc.replaceChildren(descContent);
     ui.start.textContent = btnText;
     ui.shareSeedBtn.classList.toggle("hidden", !showShare);
+    if (ui.shareCardBtn) ui.shareCardBtn.classList.toggle("hidden", !showShare);
     ui.overlay.classList.remove("hidden");
   }
 
@@ -166,6 +168,17 @@ export function createHudController({ sfx, engine, pipeline }) {
     const achNodes = ACHIEVEMENTS.map((a) => el("div", `ach-chip ${(s.achievements & a.mask) ? "unlocked" : ""}`, a.label));
     ui.achGrid.replaceChildren(...achNodes);
 
+    if (ui.missionsList) {
+      const mNodes = getDailyMissions().map((m) => {
+        const row = el("div", `mission-row ${m.claimed ? "done" : ""}`);
+        const left = el("div", "mission-left");
+        left.append(el("span", "mission-title", m.label), el("small", "mission-prog", m.claimed ? "CLAIMED" : `${m.progress} / ${m.target}`));
+        row.append(left, el("span", "mission-reward", m.claimed ? "✓" : `+${m.reward}`));
+        return row;
+      });
+      ui.missionsList.replaceChildren(...mNodes);
+    }
+
     const statsData = [
       ["RUNS", s.lifetime.runs], ["ORBS", s.lifetime.orbs],
       ["RINGS", s.lifetime.rings || 0], ["NEAR MISS", s.lifetime.nearMisses],
@@ -224,9 +237,9 @@ export function createHudController({ sfx, engine, pipeline }) {
   function updateTelemetry(avgMs, thermalLoad) {
     if (!SaveStore.get().showTelemetry) return;
     const fps = Math.round(1000 / Math.max(4, avgMs));
-    const eng = engine.isWasm() ? "WASM SIMD" : "JS v7";
-    const dpr = pipeline.getAppliedPr().toFixed(2);
-    const drs = Math.round(pipeline.getAppliedDrs() * 100);
+    const eng = engine.isWasm() ? "WASM SIMD" : "JS v8";
+    const p = pipeline(); const dpr = p ? p.getAppliedPr().toFixed(2) : "1.00";
+    const drs = p ? Math.round(p.getAppliedDrs() * 100) : 100;
     const th = thermalLoad > 0.35 ? " • THRM" : "";
     ui.telemetryPill.textContent = `${fps} FPS • ${eng} • DPR ${dpr} • DRS ${drs}%${th}`;
   }

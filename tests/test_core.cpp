@@ -95,7 +95,7 @@ int main() {
     }
     CHECK(dead == 0, "multi-seed solvability across 30 runs");
 
-    CHECK(g.packHudState() == qgs::kHudStateCount, "packed v7.0 HUD buffer (62 floats)");
+    CHECK(g.packHudState() == qgs::kHudStateCount, "packed v8.0 HUD buffer (63 floats)");
     CHECK(g.sectorsCleared() >= 2, "Odyssey sectors advance with Split-Gate route choices");
     qgs::Game dev; dev.setViewportAspect(0.48f); dev.reset(9);
     for (int i = 0; i < 80; ++i) dev.recordFrameTelemetry(28.0f);
@@ -128,6 +128,20 @@ int main() {
     sec.step(-5.0f);
     CHECK(std::isfinite(sec.px()) && std::isfinite(sec.py()) && std::isfinite(sec.cameraFov()), "FFI security guard rejects NaN/Inf/negative dt");
 
-    std::printf(failures ? "\n%d test(s) FAILED\n" : "\nAll 16 v7.0 Odyssey C++20 tests passed!\n", failures);
+    // 17. v8.0 Active Singularity Boss Core Spawning & Shatter
+    qgs::Game boss; boss.startRun(404, false);
+    boss.triggerAnomalyForTest(2); // BH #1
+    boss.triggerAnomalyForTest(2); // BH #2
+    boss.triggerAnomalyForTest(2); // BH #3 -> Active Singularity Boss!
+    unsigned sawCore = 0, sawShatter = 0;
+    for (int i = 0; i < 60 * 14 && boss.alive(); ++i) {
+        bot(boss);
+        const unsigned ev = boss.step(dt);
+        if (ev & qgs::kBossCoreHit) sawCore = 1;
+        if (ev & qgs::kBossShattered) sawShatter = 1;
+    }
+    CHECK(boss.alive() && (sawCore || sawShatter || boss.bossesCleared() >= 1), "v8.0 Active Singularity Boss cores & shatter flow");
+
+    std::printf(failures ? "\n%d test(s) FAILED\n" : "\nAll 17 v8.0 Apex C++20 tests passed!\n", failures);
     return failures ? 1 : 0;
 }

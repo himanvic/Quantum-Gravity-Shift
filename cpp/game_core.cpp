@@ -116,7 +116,7 @@ void Game::reset(std::uint32_t seed) {
 
     bufferedAction_ = ActNone; bufferTimer_ = 0.0f;
     orbs_ = bonusScore_ = combo_ = maxCombo_ = nearMisses_ = shieldSaves_ = flipsCount_ = 0;
-    ringsPassed_ = surgeCount_ = wormholesCleared_ = blackHolesCleared_ = bossesCleared_ = 0;
+    ringsPassed_ = surgeCount_ = wormholesCleared_ = blackHolesCleared_ = bossesCleared_ = bossCoresHit_ = 0;
     newlyUnlocked_ = 0; nextId_ = 1; lane_ = safeLane_ = 1; surface_ = safeSurface_ = 0;
     alive_ = true; isNewBest_ = false; surgeWasReady_ = false;
     shieldCharges_ = (mode_ == GameMode::Zen || shieldLvl_ >= 1) ? 1 : 0;
@@ -464,7 +464,7 @@ void Game::packInstancedMatrices(float bendX, float bendY) {
             ++instRingCount_;
         } else {
             if (instOrbCount_ >= kMaxInstPerType) continue;
-            const float osc = sc * ((it.kind == Kind::Orb) ? 1.0f : 1.25f);
+            const float osc = sc * ((it.kind == Kind::BossCore) ? 1.65f : (it.kind == Kind::Orb ? 1.0f : 1.25f));
             writeMatrix4(&orbMat_[instOrbCount_ * 16], tx, ty, tz, 0.0f, it.rotY, 0.0f, osc, osc, osc);
             std::uint32_t hex = kColOrb;
             switch (it.kind) {
@@ -474,6 +474,7 @@ void Game::packInstancedMatrices(float bendX, float bendY) {
                 case Kind::PhaseDash: hex = kColDash; break;
                 case Kind::DoubleScore: hex = kColDouble; break;
                 case Kind::SurgeCell: hex = kColSurgeCell; break;
+                case Kind::BossCore: hex = 0xff3d7f; break;
                 default: hex = kColOrb; break;
             }
             writeHexRgb(&orbCol_[instOrbCount_ * 3], hex, 1.0f);
@@ -645,7 +646,9 @@ void Game::spawnRow(float z) {
     }
 
     const float roll = u01(rng_), pickupY = safeSurface_ ? kHeight - 0.7f : 0.7f, pickupX = (safeLane_ - 1) * kLane;
-    if (gauntletType_ == GauntletType::OrbHelix) {
+    if (singularityBossActive_ && (patternStep_ % 2 == 1) && bossCoresHit_ < 3) {
+        items_.push_back({nextId_++, Kind::BossCore, pickupX, pickupY, z, pickupX, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f, safeSurface_, true, false, false});
+    } else if (gauntletType_ == GauntletType::OrbHelix) {
         items_.push_back({nextId_++, Kind::Orb, pickupX, pickupY, z, pickupX, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f, safeSurface_, true, false, false});
     } else if (inWormhole) {
         items_.push_back({nextId_++, (roll < 0.42f) ? Kind::HyperRing : Kind::Orb, pickupX, pickupY, z, pickupX, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f, safeSurface_, true, false, false});
@@ -987,6 +990,24 @@ unsigned Game::step(float rawDt) {
             else if (it.kind == Kind::Magnet) { magnetTimer_ = 6.5f + magLvl_ * 1.0f; bonusScore_ += 100; events |= kMagnetPickup; }
             else if (it.kind == Kind::PhaseDash) { dashTimer_ = 2.5f; bonusScore_ += 150; events |= kDashPickup; }
             else if (it.kind == Kind::DoubleScore) { doubleTimer_ = 8.0f; bonusScore_ += 120; events |= kDoublePickup; }
+            else if (it.kind == Kind::BossCore) {
+                ++bossCoresHit_;
+                bonusScore_ += 250 * scoreMult;
+                addSurgeCharge(0.35f, events);
+                shake_ = reducedMotion_ ? 0.0f : 0.75f;
+                events |= kBossCoreHit;
+                if (singularityBossActive_ && bossCoresHit_ >= 3) {
+                    ++bossesCleared_; ++blackHolesCleared_;
+                    bonusScore_ += 1500; orbs_ += 50;
+                    addSurgeCharge(1.0f, events);
+                    singularityBossActive_ = false;
+                    anomalyPhase_ = AnomalyPhase::Eject;
+                    anomalyTimer_ = 0.45f;
+                    portalGateOpen_ = 0.0f; portalGateZ_ = -120.0f;
+                    invulnTimer_ = std::max(invulnTimer_, 1.2f);
+                    events |= (kBossShattered | kAnomalyComplete);
+                }
+            }
         }
     }
 
@@ -1045,6 +1066,7 @@ int Game::packHudState() {
     packedHud_[59] = sectorProgress_;
     packedHud_[60] = splitGateActive_ ? 1.0f : 0.0f;
     packedHud_[61] = splitGateZ_;
+    packedHud_[62] = static_cast<float>(bossCoresHit_);
     return kHudStateCount;
 }
 

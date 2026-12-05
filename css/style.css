@@ -372,3 +372,36 @@ body:not(.in-run) .hide-in-lobby { display: none !important; }
   .rail-title { font-size: 1.25rem; }
   .sector-preview { display: none; }
 }
+
+/* === QUANTUM SHIFT v8.0 APEX: PINNED MOBILE PLAY NOW, LIVE RIVAL & DAILY MISSIONS === */
+.rival-badge {
+  padding: 5px 11px; border-radius: 8px;
+  background: rgba(255, 61, 127, 0.18); border: 1px solid rgba(255, 61, 127, 0.6);
+  color: #ff6b9d; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.8px;
+}
+.rival-badge.leading {
+  background: rgba(53, 240, 200, 0.18); border-color: rgba(53, 240, 200, 0.6); color: var(--accent-mint);
+}
+.missions-list { display: flex; flex-direction: column; gap: 6px; }
+.mission-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(169, 139, 255, 0.18);
+}
+.mission-row.done { background: rgba(53, 240, 200, 0.1); border-color: rgba(53, 240, 200, 0.45); }
+.mission-left { display: flex; flex-direction: column; gap: 2px; }
+.mission-title { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: var(--text-main); }
+.mission-prog { font-family: var(--font-mono); font-size: 0.6rem; color: var(--text-dim); }
+.mission-reward {
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 800;
+  color: var(--accent-gold); padding: 3px 7px; border-radius: 6px;
+  background: rgba(255, 185, 56, 0.12); border: 1px solid rgba(255, 185, 56, 0.35);
+}
+.mission-row.done .mission-reward { color: var(--accent-mint); border-color: rgba(53, 240, 200, 0.45); background: rgba(53, 240, 200, 0.12); }
+
+/* Mobile Portrait: Pin PLAY NOW to the TOP of the bottom dock (clear of gesture bars & always visible!) */
+@media (max-width: 680px) {
+  .lobby-rail { max-height: 54dvh; }
+  .rail-actions { order: -1; margin-top: 0; }
+  .rail-eyebrow, .rail-title { order: -2; }
+}

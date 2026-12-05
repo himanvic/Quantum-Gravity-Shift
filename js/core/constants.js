@@ -29,7 +29,7 @@ export const TRAIL_COSTS = [0, 60, 120];
 
 export const KIND = {
   BLOCK: 0, ORB: 1, SHIELD: 2, SLOWMO: 3, MAGNET: 4, PHASE_GATE: 5,
-  SWEEPER: 6, PHASE_DASH: 7, DOUBLE_SCORE: 8, LASER_GATE: 9, HYPER_RING: 10, SURGE_CELL: 11,
+  SWEEPER: 6, PHASE_DASH: 7, DOUBLE_SCORE: 8, LASER_GATE: 9, HYPER_RING: 10, SURGE_CELL: 11, BOSS_CORE: 12,
 };
 
 export const PHASE = { MENU: 0, PLAYING: 1, PAUSED: 2, GAMEOVER: 3, COUNTDOWN: 4 };
@@ -50,6 +50,8 @@ export const EV = {
   SPLIT_GATE_SPAWN: 1 << 25,
   ROUTE_RISK: 1 << 26,
   ROUTE_SAFE: 1 << 27,
+  BOSS_CORE_HIT: 1 << 28,
+  BOSS_SHATTERED: 1 << 29,
 };
 
 export const SECTORS = [
@@ -72,7 +74,7 @@ export const H = 4;
 export const LANE = 2;
 export const SPAWN_Z = -96;
 export const ITEM_STRIDE = 10;
-export const HUD_STRIDE = 62;
+export const HUD_STRIDE = 63;
 export const MAX_PARTICLES = 800;
 export const MAX_STREAKS = 224;
 export const MAX_DEBRIS = 64;

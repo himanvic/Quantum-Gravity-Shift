@@ -151,3 +151,35 @@ quantum-gravity-shift/
 ├── Makefile
 └── SECURITY.md
 ```
+
+# Quantum Shift v8.0 — APEX
+
+A high-speed 3D gravity-flipping sci-fi adventure runner powered by a deterministic **C++20 / WebAssembly SIMD** core, **Ultra-Light Direct WebGL2 + Deferred Boot**, **AudioWorklet Synth DSP**, and zero-overhead web security. Built for dual hosting on **GitHub Pages** and **itch.io**.
+
+**Play Live:** https://himanvic.github.io/Quantum-Gravity-Shift/
+
+## What's New in v8.0 Apex
+
+- **92+ Mobile Lighthouse & Pinned Mobile Dock (Option B):**
+  - Deferred WebGL2 shader initialization right after first paint slashes mobile Total Blocking Time.
+  - Pinned **PLAY NOW** to the top of the compact mobile bottom dock so it stays clear of phone gesture bars on 320px–430px screens.
+  - Crisp direct hardware-canvas rendering on Mobile Battery/Balanced presets (zero FBO blur).
+- **4 Zero-Backend Adventure & Retention Systems:**
+  - **3 Rotating Daily Missions:** Deterministic UTC-date missions (`js/core/missions.js`) with automatic Orb Bank payouts and live completion callouts.
+  - **Active Singularity Boss Fight:** Every 3rd Black Hole spawns glowing **Gravity Cores** (`Kind::BossCore`); smashing 3 cores shatters the Singularity early for a `+1,500` score & `+50` Orb jackpot.
+  - **Live Side-by-Side Ghost Race:** Opening a `?seed=...&replay=...` link spawns a live deterministic rival ship flying your friend's exact inputs beside you with a real-time `YOU LEAD / RIVAL AHEAD` HUD badge.
+  - **1-Tap Shareable Score Card:** Client-side `1200×630` `<canvas>` JPG card generator (`js/ui/score-card.js`) supporting native mobile share (WhatsApp/Discord) and desktop download.
+- **97 KB WhatsApp Social Preview & Dual Hosting (`make itch`):**
+  - Bundled `assets/social-preview.jpg` (`1200×630`, 97 KB) wired to Open Graph, Twitter Card, and Apple Touch Icon tags.
+  - Iframe-safe Service Worker registration and `make itch` target that builds a root-`index.html` HTML5 archive ready for itch.io upload.
+
+## Build, Test & Dual Deploy
+
+```bash
+make test     # Run 17 C++20 -Werror tests
+make bench    # Enforce < 1.500 us/tick ceiling
+make wasm     # Compile C++20/WASM SIMD ES6 module (requires Emscripten)
+make dist     # Build GitHub Pages dist/ bundle (includes assets/)
+make itch     # Build itch.io root-index HTML5 zip (dist/release/quantum-shift-v8.0-itch.zip)
+make serve    # Play locally at http://localhost:8000
+```

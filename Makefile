@@ -23,17 +23,23 @@ wasm:
 	em++ build/wasm/game_core.o build/wasm/wasm_api.o $(EMLINK) -o js/qgs_core.js
 
 dist: test bench wasm
-	rm -rf dist && mkdir -p dist/js dist/css
+	rm -rf dist && mkdir -p dist/js dist/css dist/assets
 	cp index.html manifest.webmanifest sw.js _headers dist/
 	cp css/style.css dist/css/
 	cp -R js/* dist/js/
+	if [ -d assets ]; then cp -R assets/* dist/assets/; fi
 	touch dist/.nojekyll
+
+itch: dist
+	@mkdir -p dist/release
+	@cd dist && python3 -c "import os,zipfile; zf=zipfile.ZipFile('release/quantum-shift-v8.0-itch.zip','w',zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r,f)) for r,_,fs in os.walk('.') if not r.startswith('./release') for f in fs if f!='.nojekyll']; zf.close()"
+	@echo "Built itch.io root-index HTML5 zip: dist/release/quantum-shift-v8.0-itch.zip"
 
 release: dist
 	@mkdir -p dist/release
-	@tar -czf dist/release/quantum-shift-v7.1-odyssey.tar.gz -C dist .nojekyll _headers index.html manifest.webmanifest sw.js css js
+	@tar -czf dist/release/quantum-shift-v8.0-apex.tar.gz -C dist .nojekyll _headers index.html manifest.webmanifest sw.js assets css js
 
 serve:
 	python3 -m http.server 8000
 
-.PHONY: test bench wasm dist release serve
+.PHONY: test bench wasm dist itch release serve

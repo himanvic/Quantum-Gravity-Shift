@@ -9,8 +9,10 @@ import { SoundEngine } from "./audio/sound-engine.js";
 import { createScenePipeline } from "./render/scene-pipeline.js";
 import { bindControls, rumbleGamepad } from "./input/controls.js";
 import { createHudController } from "./ui/hud-controller.js";
+import { reportMissionProgress } from "./core/missions.js";
+import { shareOrDownloadScoreCard } from "./ui/score-card.js";
 
-if ("serviceWorker" in navigator) {
+if ("serviceWorker" in navigator && window.self === window.top) {
   window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
 }
 
@@ -18,8 +20,8 @@ const canvas = document.getElementById("gameCanvas");
 const box = document.getElementById("viewport-container");
 const sfx = new SoundEngine();
 const engine = createEngineBridge();
-const pipeline = createScenePipeline(canvas, box);
-const hud = createHudController({ sfx, engine, pipeline });
+let pipeline = null;
+const hud = createHudController({ sfx, engine, pipeline: () => pipeline });
 const { ui } = hud;
 
 const urlState = parseValidatedUrlParams();
@@ -39,6 +41,7 @@ let launchTimer = 0;
 const LAUNCH_DURATION = 1.85;
 let pendingLaunchSeed = 1;
 let tutActive = false, tutStep = -1, tutTimer = 0, tutWaiting = false;
+let rivalCore = null, lastSectorReached = 0, lastRunOrbs = 0, lastRunScore = 0;
 
 const getDailySeed = () => {
   const d = new Date();
@@ -47,7 +50,7 @@ const getDailySeed = () => {
 const currentPhase = () => engine.hudFloat32()[0] | 0;
 
 function applyQualityTier(tier) {
-  const t = pipeline.applyQualityTier(tier);
+  const t = pipeline ? pipeline.applyQualityTier(tier) : tier;
   engine.setQualityTier(t);
   hud.syncPresetCards(t);
 }
@@ -60,14 +63,14 @@ function applyTouchMode(mode) {
   hud.syncTouchUI(touchMode);
 }
 
-const onResize = () => pipeline.resize((aspect) => engine.setViewportAspect(aspect));
+const onResize = () => { if (pipeline) pipeline.resize((aspect) => engine.setViewportAspect(aspect)); else engine.setViewportAspect(box.clientWidth / Math.max(1, box.clientHeight)); };
 new ResizeObserver(onResize).observe(box);
 window.addEventListener("orientationchange", () => setTimeout(onResize, 120));
 if (window.visualViewport) window.visualViewport.addEventListener("resize", onResize);
 onResize();
 
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); engine.pause(); });
-canvas.addEventListener("webglcontextrestored", () => { applyQualityTier(pipeline.getActiveTier()); onResize(); });
+canvas.addEventListener("webglcontextrestored", () => { if (pipeline) applyQualityTier(pipeline.getActiveTier()); onResize(); });
 
 const prevVis = { px: 0, py: 0.4, roll: 0, bank: 0, fov: 72, shake: 0, squash: 0, scroll: 0, round: 0, bx: 0, by: 0, twist: 0 };
 const currVis = { ...prevVis };
@@ -88,19 +91,27 @@ function beginRunSimulation(seed, withCountdown = false) {
   engine.setUpgrades(s.upgrades.shield || 0, s.upgrades.slow || 0, s.upgrades.mag || 0, s.upgrades.surge || 0);
   engine.setGameMode(gameMode);
   hud.syncGhostUI();
+  engine.clearReplay();
+  rivalCore = null;
+  ui.rivalBadge.classList.add("hidden");
   if (challengeReplay) {
-    engine.loadReplay(challengeReplay.ticks, challengeReplay.masks, challengeReplay.count, true);
-    hud.triggerCallout("REPLAY CHALLENGE ACTIVE", "#00f5d4");
-  } else {
-    engine.clearReplay();
+    const repCopy = challengeReplay;
+    engine.createRivalCore().then((rc) => {
+      rc.setGameMode(gameMode);
+      rc.loadReplay(repCopy.ticks, repCopy.masks, repCopy.count, true);
+      rc.startRun(seed, false);
+      rivalCore = rc;
+    }).catch(() => {});
+    hud.triggerCallout("LIVE GHOST RACE — BEAT YOUR RIVAL!", "#00f5d4");
   }
   challengeSeed = null; challengeReplay = null; lastRunSeed = seed;
   ghostRecording = []; ghostRecTimer = 0; lastCountdownSec = 0;
   engine.startRun(seed, withCountdown);
   accumulator = 0;
-  Object.assign(prevVis, { px: 0, py: 0.4, roll: 0, bank: 0, fov: pipeline.cam.fov, shake: 0, squash: 0, scroll: 0, round: 0, bx: 0, by: 0, twist: 0 });
+  Object.assign(prevVis, { px: 0, py: 0.4, roll: 0, bank: 0, fov: pipeline ? pipeline.cam.fov : 72, shake: 0, squash: 0, scroll: 0, round: 0, bx: 0, by: 0, twist: 0 });
   Object.assign(currVis, prevVis);
-  pipeline.player.position.set(0, 0.4, 0); pipeline.player.scale.set(1, 1, 1); pipeline.player.visible = true;
+  if (pipeline) { pipeline.player.position.set(0, 0.4, 0); pipeline.player.scale.set(1, 1, 1); pipeline.player.visible = true; }
+  lastSectorReached = 0; lastRunOrbs = 0; lastRunScore = 0;
   ui.score.textContent = pad(0); ui.speed.textContent = "1.0x";
   ui.slowmoTint.classList.remove("active"); ui.dashTint.classList.remove("active"); ui.surgeTint.classList.remove("active");
   ui.anomalyTint.classList.remove("wormhole", "blackhole"); ui.anomalyBanner.classList.add("hidden");
@@ -146,7 +157,8 @@ function returnToLobby() {
   ui.settingsOverlay.classList.add("hidden");
   tutActive = false; tutStep = -1; tutWaiting = false; hud.showTutorialStep(-1, touchMode);
   ui.lobbyRail.classList.remove("hidden");
-  pipeline.player.visible = true;
+  rivalCore = null; ui.rivalBadge.classList.add("hidden");
+  if (pipeline) pipeline.player.visible = true;
   hud.refreshProgressionUI();
 }
 
@@ -156,12 +168,13 @@ function onRunEnded(finalScore, finalOrbs) {
   lock = performance.now() + 480;
   sfx.crash(); Platform.haptic([45, 30, 80]); rumbleGamepad(0.85, 0.7, 260); Platform.setWakeLock(false);
   crashCamTimer = reducedMotion ? 0 : 0.72; impactFlash = 1.0;
-  const px = pipeline.player.position.x, py = pipeline.player.position.y;
+  lastRunScore = finalScore; lastRunOrbs = finalOrbs; rivalCore = null; ui.rivalBadge.classList.add("hidden");
+  const px = pipeline ? pipeline.player.position.x : 0, py = pipeline ? pipeline.player.position.y : 0.4;
   engine.spawnShatter(px, py, 0, 32, ACCENT.player, 11);
   engine.spawnShatter(px, py, 0, 24, ACCENT.hazardEdge, 9);
   engine.burstParticles(px, py, 0, 95, ACCENT.hazardEdge, 10);
   engine.burstParticles(px, py, 0, 60, ACCENT.player, 8);
-  pipeline.player.visible = false; pipeline.ghostMesh.visible = false;
+  if (pipeline) { pipeline.player.visible = false; pipeline.ghostMesh.visible = false; }
   ui.surgeFab.classList.add("hidden"); ui.anomalyBanner.classList.add("hidden");
   ui.splitBanner.classList.add("hidden"); ui.arcHud.classList.add("hidden");
   tutActive = false; tutWaiting = false; hud.showTutorialStep(-1, touchMode);
@@ -202,9 +215,10 @@ const actions = {
         hud.showTutorialStep(-1, touchMode);
         hud.triggerCallout("GRAVITY MASTERED!", "#35f0c8");
       }
-      sfx.flip(engine.surface() === 0, pipeline.player.position.x / 3);
+      const curPx = pipeline ? pipeline.player.position.x : 0; const curPy = pipeline ? pipeline.player.position.y : 0.4;
+      sfx.flip(engine.surface() === 0, curPx / 3);
       Platform.haptic(12); rumbleGamepad(0.15, 0.25, 50);
-      engine.burstParticles(pipeline.player.position.x, pipeline.player.position.y, 0, 14, TRAIL_PALETTES[SaveStore.get().trail || 0], 4.5);
+      engine.burstParticles(curPx, curPy, 0, 14, TRAIL_PALETTES[SaveStore.get().trail || 0], 4.5);
     }
   },
   setSurface(s) {
@@ -215,7 +229,7 @@ const actions = {
         tutWaiting = false; tutStep = 2; tutTimer = 1.2;
         hud.showTutorialStep(-1, touchMode);
         hud.triggerCallout("GRAVITY MASTERED!", "#35f0c8");
-      } sfx.flip(s === 1, pipeline.player.position.x / 3); Platform.haptic(10);
+      } sfx.flip(s === 1, (pipeline ? pipeline.player.position.x / 3 : 0)); Platform.haptic(10);
     }
   },
   move(d) {
@@ -226,7 +240,7 @@ const actions = {
         tutWaiting = false; tutStep = 1; tutTimer = 1.5;
         hud.showTutorialStep(-1, touchMode);
         hud.triggerCallout("NICE DODGE!", "#38bdf8");
-      } sfx.lane(pipeline.player.position.x / 3); Platform.haptic(8);
+      } sfx.lane((pipeline ? pipeline.player.position.x / 3 : 0)); Platform.haptic(8);
     }
   },
   triggerSurge() { if (currentPhase() === PHASE.PLAYING) engine.queueSurge(); },
@@ -291,6 +305,22 @@ ui.shareSeedBtn.addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(url); hud.triggerCallout(repParam ? "REPLAY LINK COPIED!" : "CHALLENGE LINK COPIED!", "#35f0c8"); }
   catch (_) { hud.triggerCallout(`SEED: ${lastRunSeed}`, "#35f0c8"); }
 });
+if (ui.shareCardBtn) {
+  ui.shareCardBtn.addEventListener("click", async () => {
+    const rep = engine.exportReplay();
+    const repParam = rep.count > 0 ? `&replay=${encodeReplayUrlParam(rep.ticks, rep.masks, rep.count)}` : "";
+    const shareUrl = `${location.origin}${location.pathname}?seed=${lastRunSeed}&mode=${gameMode}${repParam}`;
+    const s = SaveStore.get();
+    let medals = 0; for (let b = 0; b < 12; b++) if (s.achievements & (1 << b)) medals++;
+    const status = await shareOrDownloadScoreCard({
+      score: lastRunScore, best: s.bestScore, orbs: lastRunOrbs,
+      sectorIdx: lastSectorReached, mode: gameMode, chassisIdx: s.chassis || 0,
+      medalsCount: medals, shareUrl,
+    });
+    if (status === "shared") hud.triggerCallout("SCORE CARD SHARED!", "#35f0c8");
+    else if (status === "downloaded") hud.triggerCallout("SCORE CARD SAVED!", "#ffb938");
+  });
+}
 
 ui.start.addEventListener("click", () => {
   ui.start.blur();
@@ -344,7 +374,7 @@ ui.chassisPills.addEventListener("click", (e) => {
   const btn = e.target.closest(".opt-pill"); if (!btn) return;
   const idx = Number(btn.dataset.chassis), s = SaveStore.get();
   if (!s.unlockedChassis[idx]) { if (s.orbBank < CHASSIS_COSTS[idx]) return; s.orbBank -= CHASSIS_COSTS[idx]; s.unlockedChassis[idx] = true; }
-  s.chassis = idx; SaveStore.save(); pipeline.applyChassisSkin(idx); hud.refreshProgressionUI();
+  s.chassis = idx; SaveStore.save(); if (pipeline) pipeline.applyChassisSkin(idx); hud.refreshProgressionUI();
 });
 ui.trailPills.addEventListener("click", (e) => {
   const btn = e.target.closest(".opt-pill"); if (!btn) return;
@@ -354,7 +384,7 @@ ui.trailPills.addEventListener("click", (e) => {
 });
 
 ui.ghostToggleBtn.addEventListener("click", () => { const s = SaveStore.get(); s.ghostEnabled = !s.ghostEnabled; SaveStore.save(); hud.syncGhostUI(); });
-ui.drsToggleBtn.addEventListener("click", () => { const s = SaveStore.get(); s.autoDrs = !s.autoDrs; SaveStore.save(); if (!s.autoDrs) pipeline.setDynamicScaling(1.0, 0.5); hud.syncDrsAndTelemetryUI(); });
+ui.drsToggleBtn.addEventListener("click", () => { const s = SaveStore.get(); s.autoDrs = !s.autoDrs; SaveStore.save(); if (!s.autoDrs) if (pipeline) pipeline.setDynamicScaling(1.0, 0.5); hud.syncDrsAndTelemetryUI(); });
 ui.telemetryToggleBtn.addEventListener("click", () => { const s = SaveStore.get(); s.showTelemetry = !s.showTelemetry; SaveStore.save(); hud.syncDrsAndTelemetryUI(); });
 ui.presetCards.addEventListener("click", (e) => { const btn = e.target.closest(".preset-card"); if (btn) applyQualityTier(Number(btn.dataset.tier)); });
 ui.touchModePills.addEventListener("click", (e) => { const btn = e.target.closest(".touch-card"); if (btn) applyTouchMode(Number(btn.dataset.mode)); });
@@ -368,39 +398,47 @@ ui.swipeSlider.addEventListener("input", (e) => { swipeThreshold = Number(e.targ
 ui.pause.addEventListener("click", () => { togglePause(); ui.pause.blur(); });
 
 async function initEngine() {
+  const s = SaveStore.get();
+  // Paint & hydrate Lobby UI immediately (0ms wait for WebGL!)
+  for (const c of ui.modeStrip.querySelectorAll(".mode-chip")) c.classList.toggle("active", Number(c.dataset.mode) === gameMode);
+  ui.motionToggleBtn.classList.toggle("active", !reducedMotion);
+  ui.motionToggleBtn.textContent = reducedMotion ? "REDUCED MOTION" : "FULL ROLL & SHAKE";
+  applyTouchMode(touchMode);
+  hud.applyLanguage(PHASE.MENU);
+  hud.syncSoundUI();
+  hud.refreshProgressionUI();
+
+  // Defer WebGL2 shader compilation until right after first paint (Option B for 92+ Mobile Lighthouse!)
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  pipeline = createScenePipeline(canvas, box);
+  pipeline.applyChassisSkin(s.chassis || 0);
+
   try {
     await engine.initWasm(1800);
-    const s = SaveStore.get();
     engine.setBestScore(s.bestScore);
     engine.setUpgrades(s.upgrades.shield || 0, s.upgrades.slow || 0, s.upgrades.mag || 0, s.upgrades.surge || 0);
     engine.setGameMode(gameMode);
     engine.setReducedMotion(reducedMotion);
-    pipeline.applyChassisSkin(s.chassis || 0);
-    for (const c of ui.modeStrip.querySelectorAll(".mode-chip")) c.classList.toggle("active", Number(c.dataset.mode) === gameMode);
-    ui.motionToggleBtn.classList.toggle("active", !reducedMotion);
-    ui.motionToggleBtn.textContent = reducedMotion ? "REDUCED MOTION" : "FULL ROLL & SHAKE";
     applyQualityTier(pipeline.getActiveTier());
-    applyTouchMode(touchMode);
     hud.syncDrsAndTelemetryUI();
     engine.setSwipeThreshold(swipeThreshold);
     hud.syncGhostUI();
-    hud.applyLanguage(PHASE.MENU);
-    hud.syncSoundUI();
-    hud.refreshProgressionUI();
     onResize();
     engine.enterMenu();
   } catch (_) {
     try { engine.enterMenu(); } catch (__) {}
   } finally {
-    ui.lobbyTag.textContent = engine.isWasm() ? `ODYSSEY v7.1 • C++20 WASM SIMD` : `ODYSSEY v7.1 • ${pipeline.getBackendLabel()}`;
+    const label = pipeline ? pipeline.getBackendLabel() : "WebGL2";
+    ui.lobbyTag.textContent = engine.isWasm() ? `APEX v8.0 • C++20 WASM SIMD` : `APEX v8.0 • ${label}`;
     ui.lobbyLaunchBtn.disabled = false;
-    ui.lobbyLaunchBtn.textContent = challengeReplay ? "WATCH REPLAY" : challengeSeed !== null ? "LAUNCH CHALLENGE" : hud.getLangPack().play;
+    ui.lobbyLaunchBtn.textContent = challengeReplay ? "RACE RIVAL GHOST" : challengeSeed !== null ? "LAUNCH CHALLENGE" : hud.getLangPack().play;
     ui.start.disabled = false;
   }
 }
 initEngine();
 
 function stepSimulation(dt) {
+  if (!pipeline || !engine.isReady()) return;
   controls.tickCooldown(dt);
   Object.assign(prevVis, currVis);
 
@@ -451,7 +489,7 @@ function stepSimulation(dt) {
   const drsScale = h[38] || 1.0, avgMs = h[40] || 16.6;
   const aType = h[44] | 0, aPhase = h[45] | 0, aProg = h[46], roundness = h[47], bendX = h[48], bendY = h[49], twist = h[50], portalZ = h[51], portalOpen = h[52], warpInt = h[53];
   const bloomScale = h[54] || 0.5, thermalLoad = h[55] || 0, isBoss = h[56] > 0.5;
-  const sectorIdx = h[58] | 0, sectorProg = h[59] || 0, splitActive = h[60] > 0.5, splitZ = h[61] || -120;
+  const sectorIdx = h[58] | 0, sectorProg = h[59] || 0, splitActive = h[60] > 0.5, splitZ = h[61] || -120, bossCoresHit = h[62] | 0;
 
   currVis.px = px; currVis.py = py; currVis.roll = roll; currVis.bank = bank; currVis.fov = fov;
   currVis.shake = shake; currVis.squash = squash; currVis.scroll = scroll;
@@ -513,8 +551,21 @@ function stepSimulation(dt) {
       pipeline.shieldBubble.rotation.y += dt * 2.1; pipeline.shieldBubble.rotation.z -= dt * 1.4;
     }
     pipeline.reticle.position.set(px, engine.surface() ? H - 0.04 : 0.04, 0);
-    pipeline.ghostMesh.visible = playing && ghostOn;
-    if (pipeline.ghostMesh.visible) { pipeline.ghostMesh.position.set(gx, gy, -0.4); pipeline.ghostMesh.rotation.z = gRoll; }
+    if (playing && rivalCore && rivalCore.alive) {
+      rivalCore.step(simDt);
+      const rDistDiff = rivalCore.dist - h[43];
+      pipeline.ghostMesh.visible = true;
+      pipeline.ghostMesh.position.set(rivalCore.px, rivalCore.py, Math.max(-18, Math.min(4, -rDistDiff * 0.35 - 0.5)));
+      pipeline.ghostMesh.rotation.z = rivalCore.roll;
+      ui.rivalBadge.classList.remove("hidden");
+      const ahead = score >= rivalCore.score();
+      ui.rivalBadge.textContent = ahead ? `YOU LEAD +${score - rivalCore.score()}` : `RIVAL AHEAD +${rivalCore.score() - score}`;
+      ui.rivalBadge.classList.toggle("leading", ahead);
+    } else {
+      pipeline.ghostMesh.visible = playing && ghostOn;
+      if (pipeline.ghostMesh.visible) { pipeline.ghostMesh.position.set(gx, gy, -0.4); pipeline.ghostMesh.rotation.z = gRoll; }
+      ui.rivalBadge.classList.add("hidden");
+    }
     const baseTrail = TRAIL_PALETTES[SaveStore.get().trail || 0];
     const trailCol = surgeT > 0 ? ACCENT.hyperRing : dashT > 0 ? ACCENT.dash : magT > 0 ? ACCENT.magnet : slowT > 0 ? ACCENT.slowmo : baseTrail;
     engine.emitParticle(px, py, 0.5, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 2, trailCol);
@@ -565,6 +616,26 @@ function stepSimulation(dt) {
     else if (ev & EV.ANOMALY_TELEGRAPH) { sfx.anomalyTelegraph(); hud.triggerCallout(aType === ANOMALY.BLACKHOLE ? "BLACK HOLE DETECTED!" : "WORMHOLE OPENING!", aType === ANOMALY.BLACKHOLE ? "#ff8a3d" : "#00f5d4"); }
     if (ev & EV.ANOMALY_ENTER) { sfx.anomalyEnter(aType === ANOMALY.BLACKHOLE); hud.flashAnomaly(reducedMotion); rumbleGamepad(0.7, 0.6, 220); hud.triggerCallout(isBoss ? "OUTER LANES COLLAPSING!" : (aType === ANOMALY.BLACKHOLE ? "EVENT HORIZON — SURVIVE!" : "WORMHOLE RUSH — 2X!"), aType === ANOMALY.BLACKHOLE ? "#ff8a3d" : "#00f5d4"); }
     if (ev & EV.ANOMALY_COMPLETE) { sfx.anomalyComplete(); hud.flashAnomaly(reducedMotion); hud.triggerCallout(aType === ANOMALY.BLACKHOLE ? "ESCAPED! +500 & FULL SURGE" : "WORMHOLE CLEARED +250", "#ffb938"); }
+    const checkMission = (type, val, abs = false) => {
+      const done = reportMissionProgress(type, val, abs);
+      for (const m of done) hud.triggerCallout(`MISSION COMPLETE! +${m.reward} ORBS`, "#ffb938");
+    };
+    if (ev & EV.ORB) checkMission("orbs", 1);
+    if (combo >= 10) checkMission("streak", combo, true);
+    if (ev & EV.NEAR_MISS) checkMission("nearmiss", 1);
+    if (ev & EV.ROUTE_RISK) checkMission("warp", 1);
+    if (ev & EV.SECTOR_SHIFT) { lastSectorReached = Math.max(lastSectorReached, sectorIdx); checkMission("sector", sectorIdx, true); }
+    if (score >= 2000) checkMission("score", score, true);
+    if (ev & EV.BOSS_CORE_HIT) {
+      sfx.smash(pan); engine.spawnShatter(px, py, -0.5, 26, 0xff3d7f, 13); impactFlash = 0.85;
+      checkMission("bosscore", 1);
+      hud.triggerCallout(`GRAVITY CORE SHATTERED (${Math.min(3, bossCoresHit)}/3)!`, "#ffb938");
+    }
+    if (ev & EV.BOSS_SHATTERED) {
+      sfx.anomalyComplete(); hud.flashAnomaly(reducedMotion);
+      engine.spawnShatter(px, py, -1.0, 48, 0xffb938, 15);
+      hud.triggerCallout("SINGULARITY SHATTERED! +1500 & +50 ORBS!", "#ffb938");
+    }
     if (ev & EV.ACHIEVEMENT) hud.triggerCallout("MEDAL UNLOCKED", "#ffb938");
 
     hud.updateJourneyBar(sectorIdx, sectorProg);
@@ -574,7 +645,7 @@ function stepSimulation(dt) {
     ui.anomalyBanner.classList.toggle("hidden", !inActiveAnom);
     ui.anomalyBanner.classList.toggle("blackhole", aType === ANOMALY.BLACKHOLE);
     if (inActiveAnom) {
-      ui.anomalyLabel.textContent = isBoss ? "SINGULARITY ESCAPE BOSS" : (aType === ANOMALY.BLACKHOLE ? "BLACK HOLE EVENT HORIZON" : "WORMHOLE RUSH 2X");
+      ui.anomalyLabel.textContent = isBoss ? `SINGULARITY BOSS • CORES ${Math.min(3, bossCoresHit)}/3` : (aType === ANOMALY.BLACKHOLE ? "BLACK HOLE EVENT HORIZON" : "WORMHOLE RUSH 2X");
       ui.anomalyBar.style.transform = `scaleX(${Math.max(0, Math.min(1, aProg))})`;
     }
     ui.anomalyTint.classList.toggle("wormhole", inActiveAnom && aType === ANOMALY.WORMHOLE);
@@ -624,6 +695,7 @@ const up = new THREE.Vector3(), look = new THREE.Vector3();
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function renderInterpolated(alpha) {
+  if (!pipeline) return;
   const cam = pipeline.cam;
   const nowS = performance.now() * 0.001;
 

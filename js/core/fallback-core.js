@@ -102,7 +102,7 @@ export class JsFallbackCore {
     this.bufAct = 0; this.bufT = 0;
     this.orbs = 0; this.bonus = 0; this.combo = 0; this.maxCombo = 0;
     this.nearMisses = 0; this.shieldSaves = 0; this.flipsCount = 0; this.ringsPassed = 0; this.surgeCount = 0;
-    this.whCleared = 0; this.bhCleared = 0;
+    this.whCleared = 0; this.bhCleared = 0; this.bossCoresHit = 0;
     this.nextId = 1; this.lane = 1; this.surface = 0; this.safeL = 1; this.safeS = 0;
     this.alive = true; this.achMask = 0; this.surgeReady = false;
     this.shields = (this.mode === 3 || this.shieldLvl >= 1) ? 1 : 0;
@@ -314,9 +314,9 @@ export class JsFallbackCore {
         cRng++;
       } else {
         if (cOrb >= MAX_INST) continue;
-        const osc = sc * (it.kind === KIND.ORB ? 1.0 : 1.25);
+        const osc = sc * (it.kind === KIND.BOSS_CORE ? 1.65 : (it.kind === KIND.ORB ? 1.0 : 1.25));
         writeMatrix4(this.orbMat, cOrb * 16, tx, ty, tz, 0, it.rotY, 0, osc, osc, osc);
-        const cmap = { [KIND.ORB]: ACCENT.orb, [KIND.SHIELD]: ACCENT.shield, [KIND.SLOWMO]: ACCENT.slowmo, [KIND.MAGNET]: ACCENT.magnet, [KIND.PHASE_DASH]: ACCENT.dash, [KIND.DOUBLE_SCORE]: ACCENT.dbl, [KIND.SURGE_CELL]: ACCENT.surgeCell };
+        const cmap = { [KIND.ORB]: ACCENT.orb, [KIND.SHIELD]: ACCENT.shield, [KIND.SLOWMO]: ACCENT.slowmo, [KIND.MAGNET]: ACCENT.magnet, [KIND.PHASE_DASH]: ACCENT.dash, [KIND.DOUBLE_SCORE]: ACCENT.dbl, [KIND.SURGE_CELL]: ACCENT.surgeCell, [KIND.BOSS_CORE]: 0xff3d7f };
         writeHexRgb(this.orbCol, cOrb * 3, cmap[it.kind] || ACCENT.orb, 1);
         cOrb++;
       }
@@ -387,7 +387,9 @@ export class JsFallbackCore {
       this.items.push({ id: this.nextId++, kind: k, x: bx, baseX: bx, y: s ? H - 0.8 : 0.8, z, rotY: 0, scale: 0.1, age: 0, phase: this.rng() * Math.PI * 2, aux: 0, surface: s, active: true, dead: false, grazed: false });
     }
     const roll = this.rng(), py = this.safeS ? H - 0.7 : 0.7, px = (this.safeL - 1) * LANE;
-    if (this.gauntlet === GAUNTLET.ORB_HELIX) {
+    if (this.bossActive && (this.patStep % 2 === 1) && this.bossCoresHit < 3) {
+      this.items.push({ id: this.nextId++, kind: KIND.BOSS_CORE, x: px, baseX: px, y: py, z, rotY: 0, scale: 0.1, age: 0, phase: 0, aux: 0, surface: this.safeS, active: true, dead: false, grazed: false });
+    } else if (this.gauntlet === GAUNTLET.ORB_HELIX) {
       this.items.push({ id: this.nextId++, kind: KIND.ORB, x: px, baseX: px, y: py, z, rotY: 0, scale: 0.1, age: 0, phase: 0, aux: 0, surface: this.safeS, active: true, dead: false, grazed: false });
     } else if (inWH) {
       this.items.push({ id: this.nextId++, kind: roll < 0.42 ? KIND.HYPER_RING : KIND.ORB, x: px, baseX: px, y: py, z, rotY: 0, scale: 0.1, age: 0, phase: 0, aux: 0, surface: this.safeS, active: true, dead: false, grazed: false });
@@ -417,7 +419,7 @@ export class JsFallbackCore {
       this.aPhase = APHASE.TELEGRAPH; this.aTimer = 0.85;
       if (this.aType === ANOMALY.BLACKHOLE) {
         this.bhCount++;
-        this.bossActive = (this.bhCount % 3 === 0);
+        this.bossActive = (this.bhCount % 3 === 0); this.bossCoresHit = 0;
         this.aDur = this.bossActive ? 12.0 : 10.0;
         if (this.bossActive) ev |= EV.BOSS_START;
       } else { this.bossActive = false; this.aDur = 9.2; }
@@ -602,6 +604,14 @@ export class JsFallbackCore {
         else if (it.kind === KIND.MAGNET) { this.magT = 6.5 + this.magLvl; this.bonus += 100; ev |= EV.MAGNET_PICKUP; }
         else if (it.kind === KIND.PHASE_DASH) { this.dashT = 2.5; this.bonus += 150; ev |= EV.DASH_PICKUP; }
         else if (it.kind === KIND.DOUBLE_SCORE) { this.dblT = 8; this.bonus += 120; ev |= EV.DOUBLE_PICKUP; }
+        else if (it.kind === KIND.BOSS_CORE) {
+          this.bossCoresHit++; this.bonus += 250 * sm; ev |= this.addSurge(0.35) | EV.BOSS_CORE_HIT;
+          this.shake = this.reducedMotion ? 0 : 0.75;
+          if (this.bossActive && this.bossCoresHit >= 3) {
+            this.bhCleared++; this.bonus += 1500; this.orbs += 50; ev |= this.addSurge(1) | EV.BOSS_SHATTERED | EV.ANOMALY_COMPLETE;
+            this.bossActive = false; this.aPhase = APHASE.EJECT; this.aTimer = 0.45; this.portalGateOpen = 0; this.portalGateZ = -120; this.invulnT = Math.max(this.invulnT, 1.2);
+          }
+        }
       }
     }
     this.items = this.items.filter((it) => !it.dead && it.z <= 11);
@@ -636,7 +646,7 @@ export class JsFallbackCore {
     h[47] = this.roundness; h[48] = this.bendX; h[49] = this.bendY; h[50] = this.twist;
     h[51] = this.portalGateZ; h[52] = this.portalGateOpen; h[53] = this.warpInt;
     h[54] = this.bloomScale; h[55] = this.thermalLoad; h[56] = this.bossActive ? 1 : 0; h[57] = this.gauntlet;
-    h[58] = this.sector; h[59] = this.sectorProg; h[60] = this.splitActive ? 1 : 0; h[61] = this.splitZ;
+    h[58] = this.sector; h[59] = this.sectorProg; h[60] = this.splitActive ? 1 : 0; h[61] = this.splitZ; h[62] = this.bossCoresHit;
     return HUD_STRIDE;
   }
 }

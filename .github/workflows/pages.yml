@@ -1,4 +1,4 @@
-name: Build, Verify & Deploy Quantum Shift v7.1 Odyssey
+name: Build, Verify & Deploy Quantum Shift v8.0 Apex
 on:
   push:
     branches: [main]
@@ -27,7 +27,7 @@ jobs:
       - name: Build WASM SIMD ES6 & production bundle
         run: make dist
       - name: Verify production bundle
-        run: test -f dist/index.html && test -f dist/.nojekyll && test -f dist/js/qgs_core.wasm
+        run: test -f dist/index.html && test -f dist/.nojekyll && test -f dist/js/qgs_core.wasm && test -f dist/assets/social-preview.jpg
       - name: Headless Playwright Desktop & Mobile Smoke Test
         run: |
           npm install --no-save playwright

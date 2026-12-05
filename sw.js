@@ -1,7 +1,7 @@
-const CACHE_NAME = "quantum-shift-v7.1-nextgen";
+const CACHE_NAME = "quantum-shift-v8.0-nextgen";
 const ALLOWED_PATHS = new Set([
   "/", "/index.html", "/css/style.css", "/manifest.webmanifest",
-  "/js/app.js", "/js/core/constants.js", "/js/core/save-store.js",
+  "/js/app.js", "/js/core/constants.js", "/js/core/save-store.js", "/js/core/missions.js", "/js/ui/score-card.js", "/assets/social-preview.jpg",
   "/js/core/fallback-core.js", "/js/core/engine-bridge.js",
   "/js/audio/synth-worklet.js", "/js/audio/sound-engine.js",
   "/js/render/texture-worker.js", "/js/render/tunnel-fx.js",
@@ -11,7 +11,7 @@ const ALLOWED_PATHS = new Set([
 
 const CORE_ASSETS = [
   "./", "./index.html", "./css/style.css?v=6.0", "./manifest.webmanifest",
-  "./js/app.js?v=6.0", "./js/core/constants.js", "./js/core/save-store.js",
+  "./js/app.js?v=6.0", "./js/core/constants.js", "./js/core/save-store.js", "./js/core/missions.js", "./js/ui/score-card.js",
   "./js/core/fallback-core.js", "./js/core/engine-bridge.js",
   "./js/audio/synth-worklet.js?v=6.0", "./js/audio/sound-engine.js",
   "./js/render/texture-worker.js?v=6.0", "./js/render/tunnel-fx.js",

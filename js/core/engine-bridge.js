@@ -18,7 +18,7 @@ export function createEngineBridge() {
 
   async function ensureFallback() {
     if (!fallback) {
-      const mod = await import("./fallback-core.js?v=7.1");
+      const mod = await import("./fallback-core.js?v=8.0");
       fallback = new mod.JsFallbackCore();
       fallback.setViewportAspect(pendingAspect);
     }
@@ -29,7 +29,7 @@ export function createEngineBridge() {
     let timer = null;
     try {
       const factoryMod = await Promise.race([
-        import("../qgs_core.js?v=7.1"),
+        import("../qgs_core.js?v=8.0"),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM timeout")), timeoutMs); }),
       ]);
       const createQGS = factoryMod?.default || window.createQGS;
@@ -38,7 +38,7 @@ export function createEngineBridge() {
         return false;
       }
       const mod = await Promise.race([
-        createQGS({ locateFile: (path) => `./js/${path}?v=7.1` }),
+        createQGS({ locateFile: (path) => `./js/${path}?v=8.0` }),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM init timeout")), timeoutMs); }),
       ]);
       if (!mod || typeof mod._qgs_step !== "function" || !mod.HEAPF32 || typeof mod._qgs_pack_instances !== "function") {
@@ -59,6 +59,10 @@ export function createEngineBridge() {
 
   return {
     initWasm,
+    async createRivalCore() {
+      const mod = await import("./fallback-core.js?v=8.0");
+      return new mod.JsFallbackCore();
+    },
     isWasm: () => Boolean(wasmCore),
     isReady: () => Boolean(wasmCore || fallback),
     step: (dt) => wasmCore ? wasmCore._qgs_step(dt) : fallback ? fallback.step(dt) : 0,

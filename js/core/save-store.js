@@ -56,6 +56,7 @@ export const SaveStore = (() => {
     achievements: 0, ghostEnabled: true, bestGhost: [], lang: "en",
     autoDrs: true, showTelemetry: false, touchMode: 0, tutorialDone: false,
     lifetime: { runs: 0, orbs: 0, nearMisses: 0, flips: 0, rings: 0 },
+    dailyMissions: { dateKey: "", progress: [0, 0, 0], claimed: [false, false, false] },
     history: [],
   });
 
@@ -84,6 +85,14 @@ export const SaveStore = (() => {
     d.showTelemetry = Boolean(raw.showTelemetry);
     d.touchMode = clampInt(raw.touchMode, 0, 2, 0);
     d.tutorialDone = Boolean(raw.tutorialDone);
+    if (raw.dailyMissions && typeof raw.dailyMissions === "object") {
+      const dk = typeof raw.dailyMissions.dateKey === "string" ? raw.dailyMissions.dateKey.replace(/[^0-9-]/g, "").slice(0, 10) : "";
+      const pr = Array.isArray(raw.dailyMissions.progress) ? raw.dailyMissions.progress.slice(0, 3).map((n) => clampInt(n, 0, 999999, 0)) : [0, 0, 0];
+      const cl = Array.isArray(raw.dailyMissions.claimed) ? raw.dailyMissions.claimed.slice(0, 3).map(Boolean) : [false, false, false];
+      while (pr.length < 3) pr.push(0);
+      while (cl.length < 3) cl.push(false);
+      d.dailyMissions = { dateKey: dk, progress: pr, claimed: cl };
+    }
     if (raw.lifetime && typeof raw.lifetime === "object") {
       d.lifetime.runs = clampInt(raw.lifetime.runs, 0, 999999, 0);
       d.lifetime.orbs = clampInt(raw.lifetime.orbs, 0, 9999999, 0);

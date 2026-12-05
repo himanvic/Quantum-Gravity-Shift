@@ -10,7 +10,7 @@ constexpr float kLane = 2.0f;
 constexpr float kHeight = 4.0f;
 constexpr float kSpawnZ = -96.0f;
 constexpr int kItemStride = 10;
-constexpr int kHudStateCount = 62;
+constexpr int kHudStateCount = 63;
 constexpr int kSectorCount = 4;
 constexpr float kSectorLength = 650.0f;
 constexpr int kFxStride = 6;
@@ -26,7 +26,7 @@ constexpr int kMaxReplayEvents = 512;
 enum class Kind : int {
     Block = 0, Orb = 1, Shield = 2, SlowMo = 3, Magnet = 4,
     PhaseGate = 5, Sweeper = 6, PhaseDash = 7, DoubleScore = 8,
-    LaserGate = 9, HyperRing = 10, SurgeCell = 11
+    LaserGate = 9, HyperRing = 10, SurgeCell = 11, BossCore = 12
 };
 
 enum class Phase : int { Menu = 0, Playing = 1, Paused = 2, GameOver = 3, Countdown = 4 };
@@ -61,7 +61,9 @@ enum Event : unsigned {
     kSectorShift      = 1u << 24,
     kSplitGateSpawn   = 1u << 25,
     kRouteRisk        = 1u << 26,
-    kRouteSafe        = 1u << 27
+    kRouteSafe        = 1u << 27,
+    kBossCoreHit      = 1u << 28,
+    kBossShattered    = 1u << 29
 };
 
 enum FxType : int { FxBurst = 1, FxShockwave = 2, FxRingPass = 3, FxSmash = 4, FxNearMiss = 5 };
@@ -244,6 +246,7 @@ public:
     int wormholesCleared() const { return wormholesCleared_; }
     int blackHolesCleared() const { return blackHolesCleared_; }
     int bossesCleared() const { return bossesCleared_; }
+    int bossCoresHit() const { return bossCoresHit_; }
     std::uint32_t tickCount() const { return tickCount_; }
     float runTime() const { return t_; }
     float distanceMeters() const { return dist_; }
@@ -406,7 +409,7 @@ private:
 
     int orbs_ = 0, bonusScore_ = 0, combo_ = 0, maxCombo_ = 0, bestScore_ = 0;
     int nearMisses_ = 0, shieldSaves_ = 0, flipsCount_ = 0, ringsPassed_ = 0, surgeCount_ = 0;
-    int wormholesCleared_ = 0, blackHolesCleared_ = 0, bossesCleared_ = 0;
+    int wormholesCleared_ = 0, blackHolesCleared_ = 0, bossesCleared_ = 0, bossCoresHit_ = 0;
     int shieldCharges_ = 0;
     int nextId_ = 1, lane_ = 1, surface_ = 0, safeLane_ = 1, safeSurface_ = 0;
     int biomeIndex_ = 0, lastMilestone_ = 0;
