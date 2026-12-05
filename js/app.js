@@ -429,7 +429,7 @@ async function initEngine() {
     try { engine.enterMenu(); } catch (__) {}
   } finally {
     const label = pipeline ? pipeline.getBackendLabel() : "WebGL2";
-    ui.lobbyTag.textContent = engine.isWasm() ? `APEX v8.0 • C++20 WASM SIMD` : `APEX v8.0 • ${label}`;
+    ui.lobbyTag.textContent = engine.isWasm() ? `C++20 WASM SIMD ENGINE` : `${label.toUpperCase()} ENGINE`;
     ui.lobbyLaunchBtn.disabled = false;
     ui.lobbyLaunchBtn.textContent = challengeReplay ? "RACE RIVAL GHOST" : challengeSeed !== null ? "LAUNCH CHALLENGE" : hud.getLangPack().play;
     ui.start.disabled = false;
@@ -490,6 +490,7 @@ function stepSimulation(dt) {
   const aType = h[44] | 0, aPhase = h[45] | 0, aProg = h[46], roundness = h[47], bendX = h[48], bendY = h[49], twist = h[50], portalZ = h[51], portalOpen = h[52], warpInt = h[53];
   const bloomScale = h[54] || 0.5, thermalLoad = h[55] || 0, isBoss = h[56] > 0.5;
   const sectorIdx = h[58] | 0, sectorProg = h[59] || 0, splitActive = h[60] > 0.5, splitZ = h[61] || -120, bossCoresHit = h[62] | 0;
+  const lockProg = h[63] || 0, lockX = h[64] || 0, lockY = h[65] || 0, lockZ = h[66] || -120, overchargeT = h[67] || 0;
 
   currVis.px = px; currVis.py = py; currVis.roll = roll; currVis.bank = bank; currVis.fov = fov;
   currVis.shake = shake; currVis.squash = squash; currVis.scroll = scroll;
@@ -531,13 +532,14 @@ function stepSimulation(dt) {
     pipeline.shieldBubble.visible = false;
     pipeline.ghostMesh.visible = false;
     pipeline.reticle.position.set(0, -999, 0);
+    pipeline.lockReticle.visible = false;
     const thrCol = TRAIL_PALETTES[SaveStore.get().trail || 0];
     pipeline.thrusterMat.color.setHex(thrCol); pipeline.thrusterLight.color.setHex(thrCol);
     pipeline.thrusterLight.position.set(0, 0.7, 0.8);
     const idlePulse = 0.72 + Math.sin(performance.now() * 0.012) * 0.12;
     pipeline.thrusterL.scale.set(1, idlePulse, 1); pipeline.thrusterR.scale.set(1, idlePulse, 1);
     if ((SaveStore.get().chassis || 0) === 2) { pipeline.coreMesh.rotation.z -= dt * 1.4; pipeline.coreEdge.rotation.copy(pipeline.coreMesh.rotation); }
-    pipeline.syncDirectInstances({ cBlk: 0, cLas: 0, cOrb: 0, cRng: 0 });
+    pipeline.syncDirectInstances({ cBlk: 0, cLas: 0, cOrb: 0, cRng: 0, cEnm: 0, cBlt: 0 });
   } else if (activeRun) {
     pipeline.player.visible = invulnT <= 0 || Math.floor(invulnT * 24) % 2 === 0;
     const thrScale = 0.85 + Math.min(1.1, (flow - 12) * 0.04) + (surgeT > 0 ? 0.5 : 0) + Math.sin(performance.now() * 0.04) * 0.14;
@@ -551,6 +553,17 @@ function stepSimulation(dt) {
       pipeline.shieldBubble.rotation.y += dt * 2.1; pipeline.shieldBubble.rotation.z -= dt * 1.4;
     }
     pipeline.reticle.position.set(px, engine.surface() ? H - 0.04 : 0.04, 0);
+    if (playing && lockProg > 0.05 && lockZ > -72) {
+      const ld = Math.max(0, -lockZ) / 96, ld2 = ld * ld;
+      pipeline.lockReticle.visible = true;
+      pipeline.lockReticle.position.set(lockX + bendX * ld2 * 18, lockY + bendY * ld2 * 12, lockZ + 0.6);
+      const sLock = 1.45 - lockProg * 0.55;
+      pipeline.lockReticle.scale.set(sLock, sLock, 1);
+      pipeline.lockReticle.rotation.z += dt * (overchargeT > 0 ? 7.5 : 4.2);
+      pipeline.lockReticle.material.color.setHex(overchargeT > 0 ? 0xffb938 : (lockProg > 0.85 ? 0xff5e3a : 0x00f5d4));
+    } else {
+      pipeline.lockReticle.visible = false;
+    }
     if (playing && rivalCore && rivalCore.alive) {
       rivalCore.step(simDt);
       const rDistDiff = rivalCore.dist - h[43];
@@ -605,9 +618,12 @@ function stepSimulation(dt) {
     if (ev & EV.DASH_PICKUP) { sfx.powerup("magnet"); engine.burstParticles(px, py, 0, 32, ACCENT.dash, 8); hud.triggerCallout("PHASE DASH", "#fb923c"); }
     if (ev & EV.DOUBLE_PICKUP) { sfx.powerup("shield"); engine.burstParticles(px, py, 0, 32, ACCENT.dbl, 8); hud.triggerCallout("2X SCORE", "#a3e635"); }
     if (ev & EV.NEAR_MISS) { sfx.nearMiss(pan); hud.triggerCallout("NEAR MISS +25", "#ffb938"); }
+    if (ev & EV.LOCK_ON) { sfx.lockOn(pan); }
+    if (ev & EV.ENEMY_KILL) { sfx.enemyKill(pan); impactFlash = 0.65; Platform.haptic([18, 12, 24]); rumbleGamepad(0.45, 0.35, 90); engine.spawnShatter(lockX || px, lockY || py, Math.max(-30, lockZ || -8), 16, 0xff5e3a, 11); hud.triggerCallout("DRONE DOWN +200", "#00f5d4"); }
+    if (ev & EV.EMP_DEFLECT) { sfx.empDeflect(pan); impactFlash = 0.45; Platform.haptic([16, 10, 18]); engine.burstParticles(px, py, -1.5, 28, 0x00f5d4, 9); hud.triggerCallout("EMP DEFLECT +150", "#38bdf8"); }
     if (ev & EV.SPLIT_GATE_SPAWN) { hud.triggerCallout("ROUTE CHOICE AHEAD!", "#ffb938"); }
-    if (ev & EV.ROUTE_RISK) { sfx.routeChoice(true); hud.flashAnomaly(reducedMotion); hud.triggerCallout("WARP SHORTCUT • 2X + SURGE!", "#ffb938"); }
-    if (ev & EV.ROUTE_SAFE) { sfx.routeChoice(false); hud.flashAnomaly(reducedMotion); hud.triggerCallout("REPAIR CONDUIT • +1 AEGIS!", "#35f0c8"); }
+    if (ev & EV.ROUTE_RISK) { sfx.routeChoice(true); hud.flashAnomaly(reducedMotion); hud.triggerCallout("WARP SHORTCUT • 2X + OVERCHARGE!", "#ffb938"); }
+    if (ev & EV.ROUTE_SAFE) { sfx.routeChoice(false); hud.flashAnomaly(reducedMotion); hud.triggerCallout("REPAIR CONDUIT • +1 AEGIS + EMP!", "#35f0c8"); }
     if (ev & EV.SECTOR_SHIFT) {
       const sec = SECTORS[sectorIdx % SECTORS.length];
       setTimeout(() => { if (currentPhase() === PHASE.PLAYING) hud.triggerCallout(`ENTERING ${sec.name}`, sec.accent); }, 700);

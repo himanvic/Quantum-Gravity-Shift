@@ -1,6 +1,6 @@
 import {
   ACCENT, ANOMALY, APHASE, GAUNTLET, H, HUD_STRIDE, ITEM_STRIDE,
-  KIND, LANE, MAX_DEBRIS, MAX_INST, MAX_PARTICLES, MAX_STREAKS, PHASE, SPAWN_Z, EV, isHazardKind
+  KIND, LANE, MAX_DEBRIS, MAX_INST, MAX_PARTICLES, MAX_STREAKS, PHASE, SPAWN_Z, EV, isHazardKind, isEnemyKind
 } from "./constants.js";
 
 function writeMatrix4(dst, o, tx, ty, tz, rx, ry, rz, sx, sy, sz) {
@@ -64,7 +64,9 @@ export class JsFallbackCore {
     this.laserMat = new Float32Array(MAX_INST * 16); this.laserCol = new Float32Array(MAX_INST * 3);
     this.orbMat = new Float32Array(MAX_INST * 16); this.orbCol = new Float32Array(MAX_INST * 3);
     this.ringMat = new Float32Array(MAX_INST * 16);
-    this.cBlk = 0; this.cLas = 0; this.cOrb = 0; this.cRng = 0;
+    this.enemyMat = new Float32Array(MAX_INST * 16); this.enemyCol = new Float32Array(MAX_INST * 3);
+    this.boltMat = new Float32Array(MAX_INST * 16); this.boltCol = new Float32Array(MAX_INST * 3);
+    this.cBlk = 0; this.cLas = 0; this.cOrb = 0; this.cRng = 0; this.cEnm = 0; this.cBlt = 0;
 
     this.phase = PHASE.MENU; this.mode = 0;
     this.shieldLvl = 0; this.slowLvl = 0; this.magLvl = 0; this.surgeLvl = 0;
@@ -103,6 +105,9 @@ export class JsFallbackCore {
     this.orbs = 0; this.bonus = 0; this.combo = 0; this.maxCombo = 0;
     this.nearMisses = 0; this.shieldSaves = 0; this.flipsCount = 0; this.ringsPassed = 0; this.surgeCount = 0;
     this.whCleared = 0; this.bhCleared = 0; this.bossCoresHit = 0;
+    this.enemiesDestroyed = 0; this.empDeflects = 0;
+    this.lockTargetId = 0; this.lockProgress = 0; this.lockTargetX = 0; this.lockTargetY = 0; this.lockTargetZ = -120;
+    this.fireCooldown = 0; this.overchargeTimer = 0; this.bossFireTimer = 0; this.pendingEmpPulse = false;
     this.nextId = 1; this.lane = 1; this.surface = 0; this.safeL = 1; this.safeS = 0;
     this.alive = true; this.achMask = 0; this.surgeReady = false;
     this.shields = (this.mode === 3 || this.shieldLvl >= 1) ? 1 : 0;
@@ -293,7 +298,7 @@ export class JsFallbackCore {
   }
 
   packInstances(bendX, bendY) {
-    let cBlk = 0, cLas = 0, cOrb = 0, cRng = 0;
+    let cBlk = 0, cLas = 0, cOrb = 0, cRng = 0, cEnm = 0, cBlt = 0;
     for (const it of this.items) {
       const depth = Math.max(0, -it.z) / 96, d2 = depth * depth;
       const tx = it.x + bendX * d2 * 18, ty = it.y + bendY * d2 * 12, tz = it.z, sc = it.scale || 1;
@@ -308,6 +313,18 @@ export class JsFallbackCore {
         writeMatrix4(this.laserMat, cLas * 16, tx, ty, tz, 0, it.rotY, 0, sc, sc, sc);
         writeHexRgb(this.laserCol, cLas * 3, ACCENT.laserFill, 0.45 + it.aux * 0.8);
         cLas++;
+      } else if (isEnemyKind(it.kind)) {
+        if (cEnm >= MAX_INST) continue;
+        const es = sc * (it.kind === KIND.RAIL_TURRET ? 1.15 : 1.05);
+        writeMatrix4(this.enemyMat, cEnm * 16, tx, ty, tz, 0, it.rotY, it.surface ? Math.PI : 0, es, es, es);
+        const eHex = it.kind === KIND.HUNTER_DRONE ? 0xff5e3a : it.kind === KIND.RAIL_TURRET ? 0xf59e0b : 0xf43f5e;
+        writeHexRgb(this.enemyCol, cEnm * 3, eHex, 0.85 + Math.min(1, it.aux) * 0.45);
+        cEnm++;
+      } else if (it.kind === KIND.PLAYER_BOLT || it.kind === KIND.ENEMY_BOLT) {
+        if (cBlt >= MAX_INST) continue;
+        writeMatrix4(this.boltMat, cBlt * 16, tx, ty, tz, 0, 0, 0, 1, 1, it.kind === KIND.PLAYER_BOLT ? 1.6 : 1.2);
+        writeHexRgb(this.boltCol, cBlt * 3, it.kind === KIND.PLAYER_BOLT ? 0x00f5d4 : 0xff5e3a, 1.35);
+        cBlt++;
       } else if (it.kind === KIND.HYPER_RING) {
         if (cRng >= MAX_INST) continue;
         writeMatrix4(this.ringMat, cRng * 16, tx, ty, tz, 0, it.rotY, it.aux, sc, sc, sc);
@@ -321,7 +338,7 @@ export class JsFallbackCore {
         cOrb++;
       }
     }
-    this.cBlk = cBlk; this.cLas = cLas; this.cOrb = cOrb; this.cRng = cRng;
+    this.cBlk = cBlk; this.cLas = cLas; this.cOrb = cOrb; this.cRng = cRng; this.cEnm = cEnm; this.cBlt = cBlt;
   }
 
   queueFlip() { if (this.alive && (this.phase === PHASE.PLAYING || this.phase === PHASE.COUNTDOWN)) { if (this.phase === PHASE.PLAYING && this.bufT <= 0 && this.flip()) return; this.bufAct = 1; this.bufT = 0.15; } }
@@ -384,6 +401,11 @@ export class JsFallbackCore {
       else if (this.t > 12 && i === 0 && r < 0.24) k = KIND.SWEEPER;
       else if (this.t > 8 && i === blocks - 1 && r < 0.28) k = KIND.PHASE_GATE;
       else if (this.t > 15 && i === 1 && r < 0.22) k = KIND.LASER_GATE;
+      if (this.t > 12 && !inWH && !this.bossActive && i === 0) {
+        if (this.sectorIndex === 0 && r > 0.72) k = KIND.HUNTER_DRONE;
+        else if (this.sectorIndex === 1 && r > 0.62) k = (r > 0.80) ? KIND.RAIL_TURRET : KIND.HUNTER_DRONE;
+        else if (this.sectorIndex >= 2 && r > 0.56) k = (r > 0.78) ? KIND.INTERCEPTOR : (r > 0.66 ? KIND.RAIL_TURRET : KIND.HUNTER_DRONE);
+      }
       this.items.push({ id: this.nextId++, kind: k, x: bx, baseX: bx, y: s ? H - 0.8 : 0.8, z, rotY: 0, scale: 0.1, age: 0, phase: this.rng() * Math.PI * 2, aux: 0, surface: s, active: true, dead: false, grazed: false });
     }
     const roll = this.rng(), py = this.safeS ? H - 0.7 : 0.7, px = (this.safeL - 1) * LANE;
@@ -570,11 +592,112 @@ export class JsFallbackCore {
     if (this.spawnT <= 0) { this.spawnRow(SPAWN_Z); this.spawnT = Math.max(this.mode === 2 ? 0.54 : 0.6, 1.02 - this.t * 0.0055); }
 
     const magOn = this.magT > 0 || this.surgeT > 0, magR = -28 - this.magLvl * 4.5, magSpd = 12 + this.magLvl * 2.2;
+    if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.overchargeTimer > 0) this.overchargeTimer = Math.max(0, this.overchargeTimer - dt);
+
+    if (this.pendingEmpPulse) {
+      this.pendingEmpPulse = false;
+      for (const it of this.items) {
+        if (!it.dead && it.kind === KIND.ENEMY_BOLT && it.z > -9.5 && it.z < 2.0 && Math.abs(it.x - this.px) < 3.0) {
+          it.dead = true; this.empDeflects++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo); this.comboT = 3.3;
+          this.bonus += 150; this.addSurge(0.18, ref); ref.ev |= EV.EMP_DEFLECT;
+        }
+      }
+    }
+    if (this.bossActive) {
+      this.bossFireTimer -= dt;
+      if (this.bossFireTimer <= 0) {
+        this.bossFireTimer = 1.65;
+        const bx = (this.lane - 1) * LANE, by = this.surface ? H - 0.8 : 0.8;
+        this.items.push({ id: this.nextId++, kind: KIND.ENEMY_BOLT, x: bx, y: by, z: -68, baseX: bx, rotY: 0, scale: 1, sweepPhase: 0, sweepSpeed: 0, aux: 1, surface: this.surface, active: true, nearMissed: false, dead: false });
+      }
+    }
+    let bestTgt = null;
     for (const it of this.items) {
+      if (it.dead || (!isEnemyKind(it.kind) && it.kind !== KIND.BOSS_CORE)) continue;
+      if (it.z < -68 || it.z > -4) continue;
+      if (it.surface === this.surface && Math.abs(it.x - this.px) < 1.35 && (!bestTgt || it.z > bestTgt.z)) bestTgt = it;
+    }
+    if (bestTgt) {
+      const newLock = this.lockTargetId !== bestTgt.id;
+      this.lockTargetId = bestTgt.id;
+      this.lockTargetX = bestTgt.x; this.lockTargetY = bestTgt.y; this.lockTargetZ = bestTgt.z;
+      const lockRate = this.overchargeTimer > 0 ? 11.0 : 5.0;
+      const prevProg = this.lockProgress;
+      this.lockProgress = Math.min(1, this.lockProgress + dt * lockRate);
+      if (newLock || (prevProg < 0.35 && this.lockProgress >= 0.35)) ref.ev |= EV.LOCK_ON;
+      if (this.lockProgress >= 1 && this.fireCooldown <= 0) {
+        this.fireCooldown = this.overchargeTimer > 0 ? 0.16 : 0.30;
+        this.lockProgress = 0.35;
+        this.items.push({ id: this.nextId++, kind: KIND.PLAYER_BOLT, x: this.px, y: this.py, z: -1.0, baseX: this.px, rotY: 0, scale: 1, sweepPhase: 0, sweepSpeed: 0, aux: 0, surface: this.surface, active: true, nearMissed: false, dead: false });
+      }
+    } else {
+      this.lockTargetId = 0; this.lockProgress = Math.max(0, this.lockProgress - dt * 6); this.lockTargetZ = -120;
+    }
+
+    const spawnedBolts = [];
+    for (const it of this.items) {
+      if (it.dead) continue;
+      if (it.kind === KIND.PLAYER_BOLT) {
+        it.z -= (this.effSpeed + 62) * dt;
+        if (it.z < -85) { it.dead = true; continue; }
+        for (const tgt of this.items) {
+          if (tgt.dead || (!isEnemyKind(tgt.kind) && tgt.kind !== KIND.BOSS_CORE)) continue;
+          if (Math.abs(tgt.z - it.z) < 2.2 && Math.abs(tgt.x - it.x) < 1.35 && Math.abs(tgt.y - it.y) < 1.35) {
+            it.dead = true; tgt.dead = true;
+            if (tgt.kind === KIND.BOSS_CORE) {
+              this.bossCoresHit++; this.bonus += 250; this.addSurge(0.35, ref);
+              this.hitstopT = this.reducedMotion ? 0 : 0.025; this.shake = this.reducedMotion ? 0 : 0.75;
+              ref.ev |= EV.BOSS_CORE_HIT;
+              if (this.bossActive && this.bossCoresHit >= 3) {
+                this.bhCleared++; this.bonus += 1500; this.orbs += 50; this.addSurge(1, ref);
+                this.bossActive = false; this.aPhase = APHASE.EJECT; this.aTimer = 0.45;
+                this.portalOpen = 0; this.portalZ = -120; this.invulnT = Math.max(this.invulnT, 1.2);
+                ref.ev |= (EV.BOSS_SHATTERED | EV.ANOMALY_COMPLETE);
+              }
+            } else {
+              this.enemiesDestroyed++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo); this.comboT = 3.3;
+              this.bonus += (tgt.kind === KIND.INTERCEPTOR ? 260 : 200);
+              if (tgt.kind === KIND.INTERCEPTOR) this.orbs += 3;
+              this.addSurge(0.18, ref);
+              this.hitstopT = this.reducedMotion ? 0 : 0.024;
+              this.shake = this.reducedMotion ? 0 : 0.35;
+              ref.ev |= EV.ENEMY_KILL;
+            }
+            break;
+          }
+        }
+        continue;
+      }
+      if (it.kind === KIND.ENEMY_BOLT) {
+        it.z += (this.effSpeed * 1.48) * dt;
+        it.scale = 1;
+        if (Math.abs(it.z) < 0.85 && Math.abs(it.x - this.px) < 0.95 && Math.abs(it.y - this.py) < 0.95 && this.invulnT <= 0) {
+          if (this.surgeT > 0 || this.dashT > 0) { it.dead = true; this.bonus += 100; ref.ev |= EV.EMP_DEFLECT; }
+          else if (this.shields > 0) { this.shields--; this.invulnT = 0.65; it.dead = true; this.shake = this.reducedMotion ? 0 : 0.75; ref.ev |= EV.SHIELD_BREAK; }
+          else { this.alive = false; this.phase = PHASE.GAMEOVER; this.shake = this.reducedMotion ? 0 : 1.15; if (this.score() > this.bestScore) { this.bestScore = this.score(); this.isNewBest = true; } ref.ev |= EV.DIED; break; }
+        }
+        continue;
+      }
       it.z += this.effSpeed * dt; it.age += dt; it.scale = Math.min(1, 0.15 + it.age * 3.6);
       if (it.kind === KIND.PHASE_GATE && it.z < -6) it.active = Math.sin(this.t * 4.5 + it.phase) > -0.15;
       else if (it.kind === KIND.SWEEPER) it.x = it.baseX + Math.sin(this.t * 3.2 + it.phase) * 0.72;
       else if (it.kind === KIND.LASER_GATE) { it.aux = Math.max(0, Math.min(1, (it.z + 45) / 30)); it.active = it.aux > 0.35; }
+      else if (it.kind === KIND.HUNTER_DRONE) {
+        if (it.z < -26) { it.x += (this.px - it.x) * Math.min(1, dt * 1.6); it.aux = Math.max(0, Math.min(1, (it.z + 60) / 34)); }
+        else { it.z += this.effSpeed * 0.22 * dt; it.aux = 1; }
+      } else if (it.kind === KIND.RAIL_TURRET) {
+        if (it.z > -54 && it.z < -22 && it.aux < 2) {
+          it.aux += dt * 2.2;
+          if (it.aux >= 1 && it.aux < 2) {
+            it.aux = 2.5;
+            spawnedBolts.push({ id: this.nextId++, kind: KIND.ENEMY_BOLT, x: it.x, y: it.y, z: it.z + 1.2, baseX: it.x, rotY: 0, scale: 1, sweepPhase: 0, sweepSpeed: 0, aux: 1, surface: it.surface, active: true, nearMissed: false, dead: false });
+          }
+        }
+      } else if (it.kind === KIND.INTERCEPTOR) {
+        it.x = Math.max(-LANE, Math.min(LANE, it.baseX + Math.sin(this.t * 3.8 + it.sweepPhase) * 1.45));
+        it.rotY = Math.cos(this.t * 3.8 + it.sweepPhase) * 0.4;
+      }
       else if (it.kind !== KIND.BLOCK) { it.rotY += dt * 2.8; if (it.kind === KIND.HYPER_RING) it.aux = (this.t * 3) % (Math.PI * 2); }
       if (it.dead) continue;
       if (magOn && (it.kind === KIND.ORB || it.kind === KIND.SURGE_CELL) && it.z > magR && it.z < 1.5) {
@@ -614,6 +737,7 @@ export class JsFallbackCore {
         }
       }
     }
+    if (spawnedBolts.length) this.items.push(...spawnedBolts);
     this.items = this.items.filter((it) => !it.dead && it.z <= 11);
     if (this.score() > this.bestScore) this.bestScore = this.score();
     const mile = Math.floor(this.score() / 850); if (mile > this.lastMile) { this.lastMile = mile; ev |= EV.BIOME_SHIFT; }
@@ -647,6 +771,7 @@ export class JsFallbackCore {
     h[51] = this.portalGateZ; h[52] = this.portalGateOpen; h[53] = this.warpInt;
     h[54] = this.bloomScale; h[55] = this.thermalLoad; h[56] = this.bossActive ? 1 : 0; h[57] = this.gauntlet;
     h[58] = this.sector; h[59] = this.sectorProg; h[60] = this.splitActive ? 1 : 0; h[61] = this.splitZ; h[62] = this.bossCoresHit;
+    h[63] = this.lockProgress; h[64] = this.lockTargetX; h[65] = this.lockTargetY; h[66] = this.lockTargetZ; h[67] = this.overchargeTimer;
     return HUD_STRIDE;
   }
 }

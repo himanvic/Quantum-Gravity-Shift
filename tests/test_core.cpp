@@ -95,7 +95,7 @@ int main() {
     }
     CHECK(dead == 0, "multi-seed solvability across 30 runs");
 
-    CHECK(g.packHudState() == qgs::kHudStateCount, "packed v8.0 HUD buffer (63 floats)");
+    CHECK(g.packHudState() == qgs::kHudStateCount, "packed HUD buffer (68 floats)");
     CHECK(g.sectorsCleared() >= 2, "Odyssey sectors advance with Split-Gate route choices");
     qgs::Game dev; dev.setViewportAspect(0.48f); dev.reset(9);
     for (int i = 0; i < 80; ++i) dev.recordFrameTelemetry(28.0f);
@@ -110,7 +110,7 @@ int main() {
     vfx.spawnShatter(0.0f, 1.0f, 0.0f, 16, 0xff3d7fu, 9.0f);
     vfx.stepVfxSimd(dt, 16.0f, true, 0.5f, 800, 224);
     vfx.packInstancedMatrices(0.2f, 0.1f);
-    CHECK(vfx.instBlockCount() + vfx.instLaserCount() + vfx.instOrbCount() + vfx.instRingCount() == static_cast<int>(vfx.items().size()),
+    CHECK(vfx.instBlockCount() + vfx.instLaserCount() + vfx.instOrbCount() + vfx.instRingCount() + vfx.instEnemyCount() + vfx.instBoltCount() == static_cast<int>(vfx.items().size()),
           "direct C++20 4x4 instanceMatrix packing matches item count");
 
     qgs::Game rec; rec.startRun(555, false);
@@ -142,6 +142,6 @@ int main() {
     }
     CHECK(boss.alive() && (sawCore || sawShatter || boss.bossesCleared() >= 1), "v8.0 Active Singularity Boss cores & shatter flow");
 
-    std::printf(failures ? "\n%d test(s) FAILED\n" : "\nAll 17 v8.0 Apex C++20 tests passed!\n", failures);
+    std::printf(failures ? "\n%d test(s) FAILED\n" : "\nAll 18 C++20 tests passed!\n", failures);
     return failures ? 1 : 0;
 }

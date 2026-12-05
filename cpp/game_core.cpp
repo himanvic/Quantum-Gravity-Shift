@@ -117,6 +117,9 @@ void Game::reset(std::uint32_t seed) {
     bufferedAction_ = ActNone; bufferTimer_ = 0.0f;
     orbs_ = bonusScore_ = combo_ = maxCombo_ = nearMisses_ = shieldSaves_ = flipsCount_ = 0;
     ringsPassed_ = surgeCount_ = wormholesCleared_ = blackHolesCleared_ = bossesCleared_ = bossCoresHit_ = 0;
+    enemiesDestroyed_ = empDeflects_ = 0;
+    lockTargetId_ = 0; lockProgress_ = 0.0f; lockTargetX_ = lockTargetY_ = 0.0f; lockTargetZ_ = -120.0f;
+    fireCooldown_ = overchargeTimer_ = bossFireTimer_ = 0.0f; pendingEmpPulse_ = false;
     newlyUnlocked_ = 0; nextId_ = 1; lane_ = safeLane_ = 1; surface_ = safeSurface_ = 0;
     alive_ = true; isNewBest_ = false; surgeWasReady_ = false;
     shieldCharges_ = (mode_ == GameMode::Zen || shieldLvl_ >= 1) ? 1 : 0;
@@ -440,7 +443,7 @@ void Game::stepVfxSimd(float dt, float flow, bool blackHolePull, float warpInt, 
 }
 
 void Game::packInstancedMatrices(float bendX, float bendY) {
-    instBlockCount_ = instLaserCount_ = instOrbCount_ = instRingCount_ = 0;
+    instBlockCount_ = instLaserCount_ = instOrbCount_ = instRingCount_ = instEnemyCount_ = instBoltCount_ = 0;
     for (const Item& it : items_) {
         const float depth = std::max(0.0f, -it.z) / 96.0f, d2 = depth * depth;
         const float tx = it.x + bendX * d2 * 18.0f, ty = it.y + bendY * d2 * 12.0f, tz = it.z;
@@ -458,6 +461,18 @@ void Game::packInstancedMatrices(float bendX, float bendY) {
             writeMatrix4(&laserMat_[instLaserCount_ * 16], tx, ty, tz, 0.0f, it.rotY, 0.0f, sc, sc, sc);
             writeHexRgb(&laserCol_[instLaserCount_ * 3], kColLaserFill, 0.45f + it.aux * 0.8f);
             ++instLaserCount_;
+        } else if (isEnemyKind(it.kind)) {
+            if (instEnemyCount_ >= kMaxInstPerType) continue;
+            const float es = sc * (it.kind == Kind::RailTurret ? 1.15f : 1.05f);
+            writeMatrix4(&enemyMat_[instEnemyCount_ * 16], tx, ty, tz, 0.0f, it.rotY, it.surface ? 3.14159265f : 0.0f, es, es, es);
+            std::uint32_t eHex = (it.kind == Kind::HunterDrone) ? 0xff5e3a : (it.kind == Kind::RailTurret ? 0xf59e0b : 0xf43f5e);
+            writeHexRgb(&enemyCol_[instEnemyCount_ * 3], eHex, 0.85f + std::min(1.0f, it.aux) * 0.45f);
+            ++instEnemyCount_;
+        } else if (it.kind == Kind::PlayerBolt || it.kind == Kind::EnemyBolt) {
+            if (instBoltCount_ >= kMaxInstPerType) continue;
+            writeMatrix4(&boltMat_[instBoltCount_ * 16], tx, ty, tz, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, it.kind == Kind::PlayerBolt ? 1.6f : 1.2f);
+            writeHexRgb(&boltCol_[instBoltCount_ * 3], it.kind == Kind::PlayerBolt ? 0x00f5d4 : 0xff5e3a, 1.35f);
+            ++instBoltCount_;
         } else if (it.kind == Kind::HyperRing) {
             if (instRingCount_ >= kMaxInstPerType) continue;
             writeMatrix4(&ringMat_[instRingCount_ * 16], tx, ty, tz, 0.0f, it.rotY, it.aux, sc, sc, sc);
@@ -532,13 +547,13 @@ void Game::consumeBufferedInput() {
 bool Game::flip() {
     if (!alive_ || phase_ != Phase::Playing) return false;
     surface_ = 1 - surface_; ++flipsCount_; flipSquash_ = reducedMotion_ ? 0.0f : 1.0f;
-    recordActionBit(BitFlip); return true;
+    pendingEmpPulse_ = true; recordActionBit(BitFlip); return true;
 }
 bool Game::setSurface(int surface) {
     const int target = surface ? 1 : 0;
     if (target == surface_ || !alive_ || phase_ != Phase::Playing) return false;
     surface_ = target; ++flipsCount_; flipSquash_ = reducedMotion_ ? 0.0f : 1.0f;
-    recordActionBit(target ? BitSurfCeil : BitSurfFloor); return true;
+    pendingEmpPulse_ = true; recordActionBit(target ? BitSurfCeil : BitSurfFloor); return true;
 }
 bool Game::move(int dir) {
     if (!alive_ || phase_ != Phase::Playing) return false;
@@ -642,6 +657,12 @@ void Game::spawnRow(float z) {
         else if (t_ > 12.0f && i == 0 && r < 0.24f) k = Kind::Sweeper;
         else if (t_ > 8.0f && i == blocks - 1 && r < 0.28f) k = Kind::PhaseGate;
         else if (t_ > 15.0f && i == 1 && r < 0.22f) k = Kind::LaserGate;
+        // Sector-Paced Active AI Enemies (zero enemies during first 12s tutorial window)
+        if (t_ > 12.0f && !inWormhole && !singularityBossActive_ && i == 0) {
+            if (sectorIndex_ == 0 && r > 0.72f) k = Kind::HunterDrone;
+            else if (sectorIndex_ == 1 && r > 0.62f) k = (r > 0.80f) ? Kind::RailTurret : Kind::HunterDrone;
+            else if (sectorIndex_ >= 2 && r > 0.56f) k = (r > 0.78f) ? Kind::Interceptor : (r > 0.66f ? Kind::RailTurret : Kind::HunterDrone);
+        }
         items_.push_back({nextId_++, k, bx, y, z, bx, 0.0f, 0.1f, 0.0f, phaseVal, 0.0f, cells[i][1], true, false, false});
     }
 
@@ -900,12 +921,14 @@ unsigned Game::step(float rawDt) {
                 // Left Gate: High-Risk Warp Shortcut (2x Score, +40% Surge, +250 pts)
                 bonusScore_ += 250;
                 doubleTimer_ = std::max(doubleTimer_, 5.5f);
+                overchargeTimer_ = std::max(overchargeTimer_, 6.0f);
                 addSurgeCharge(0.40f, events);
                 events |= kRouteRisk;
             } else {
                 // Right/Center Gate: Aegis Repair Conduit (+1 Shield, +100 pts, brief invuln)
                 shieldCharges_ = std::min(maxShieldCharges(), shieldCharges_ + 1);
                 invulnTimer_ = std::max(invulnTimer_, 1.0f);
+                for (Item& it : items_) if (it.kind == Kind::EnemyBolt) it.dead = true;
                 bonusScore_ += 100;
                 events |= kRouteSafe;
             }
@@ -939,11 +962,140 @@ unsigned Game::step(float rawDt) {
     const float magRadiusZ = -28.0f - magLvl_ * 4.5f, magPullSpeed = 12.0f + magLvl_ * 2.2f;
     const bool magnetActive = (magnetTimer_ > 0.0f || surgeTimer_ > 0.0f);
 
-    for (Item& it : items_) {
+    if (fireCooldown_ > 0.0f) fireCooldown_ = std::max(0.0f, fireCooldown_ - dt);
+    if (overchargeTimer_ > 0.0f) overchargeTimer_ = std::max(0.0f, overchargeTimer_ - dt);
+
+    // 1. Flip-EMP Deflect: Vaporize nearby enemy bolts on gravity flip
+    if (pendingEmpPulse_) {
+        pendingEmpPulse_ = false;
+        for (Item& it : items_) {
+            if (!it.dead && it.kind == Kind::EnemyBolt && it.z > -9.5f && it.z < 2.0f && std::fabs(it.x - px_) < 3.0f) {
+                it.dead = true; ++empDeflects_; ++combo_; maxCombo_ = std::max(maxCombo_, combo_); comboTimer_ = 3.3f;
+                bonusScore_ += 150; addSurgeCharge(0.18f, events); events |= kEmpDeflect;
+            }
+        }
+    }
+
+    // 2. Active Dreadnought Boss lane barrage
+    if (singularityBossActive_) {
+        bossFireTimer_ -= dt;
+        if (bossFireTimer_ <= 0.0f) {
+            bossFireTimer_ = 1.65f;
+            const float bx = (lane_ - 1) * kLane;
+            const float by = surface_ ? kHeight - 0.8f : 0.8f;
+            items_.push_back({nextId_++, Kind::EnemyBolt, bx, by, -68.0f, bx, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, surface_, true, false, false});
+        }
+    }
+
+    // 3. Auto-Lock Nose Cannon (zero extra buttons)
+    int bestTargetIdx = -1;
+    float bestTargetZ = -1e9f;
+    for (std::size_t idx = 0; idx < items_.size(); ++idx) {
+        const Item& it = items_[idx];
+        if (it.dead || (!isEnemyKind(it.kind) && it.kind != Kind::BossCore)) continue;
+        if (it.z < -68.0f || it.z > -4.0f) continue;
+        if (it.surface == surface_ && std::fabs(it.x - px_) < 1.35f && it.z > bestTargetZ) {
+            bestTargetZ = it.z; bestTargetIdx = static_cast<int>(idx);
+        }
+    }
+    if (bestTargetIdx >= 0) {
+        const Item& tgt = items_[static_cast<std::size_t>(bestTargetIdx)];
+        const bool newLock = (lockTargetId_ != tgt.id);
+        lockTargetId_ = tgt.id;
+        lockTargetX_ = tgt.x; lockTargetY_ = tgt.y; lockTargetZ_ = tgt.z;
+        const float lockRate = (overchargeTimer_ > 0.0f) ? 11.0f : 5.0f;
+        const float prevProg = lockProgress_;
+        lockProgress_ = std::min(1.0f, lockProgress_ + dt * lockRate);
+        if (newLock || (prevProg < 0.35f && lockProgress_ >= 0.35f)) events |= kLockOn;
+        if (lockProgress_ >= 1.0f && fireCooldown_ <= 0.0f) {
+            fireCooldown_ = (overchargeTimer_ > 0.0f) ? 0.16f : 0.30f;
+            lockProgress_ = 0.35f;
+            items_.push_back({nextId_++, Kind::PlayerBolt, px_, py_, -1.0f, px_, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, surface_, true, false, false});
+        }
+    } else {
+        lockTargetId_ = 0;
+        lockProgress_ = std::max(0.0f, lockProgress_ - dt * 6.0f);
+        lockTargetZ_ = -120.0f;
+    }
+
+    std::vector<Item> spawnedBolts;
+
+    for (std::size_t idx = 0; idx < items_.size(); ++idx) {
+        Item& it = items_[idx];
+        if (it.dead) continue;
+        if (it.kind == Kind::PlayerBolt) {
+            it.z -= (effSpeed_ + 62.0f) * dt;
+            if (it.z < -85.0f) { it.dead = true; continue; }
+            for (Item& tgt : items_) {
+                if (tgt.dead || (!isEnemyKind(tgt.kind) && tgt.kind != Kind::BossCore)) continue;
+                if (std::fabs(tgt.z - it.z) < 2.2f && std::fabs(tgt.x - it.x) < 1.35f && std::fabs(tgt.y - it.y) < 1.35f) {
+                    it.dead = true; tgt.dead = true;
+                    if (tgt.kind == Kind::BossCore) {
+                        ++bossCoresHit_; bonusScore_ += 250; addSurgeCharge(0.35f, events);
+                        hitstopTimer_ = reducedMotion_ ? 0.0f : 0.025f; shake_ = reducedMotion_ ? 0.0f : 0.75f;
+                        events |= kBossCoreHit;
+                        if (singularityBossActive_ && bossCoresHit_ >= 3) {
+                            ++bossesCleared_; ++blackHolesCleared_; bonusScore_ += 1500; orbs_ += 50;
+                            addSurgeCharge(1.0f, events); singularityBossActive_ = false;
+                            anomalyPhase_ = AnomalyPhase::Eject; anomalyTimer_ = 0.45f;
+                            portalGateOpen_ = 0.0f; portalGateZ_ = -120.0f; invulnTimer_ = std::max(invulnTimer_, 1.2f);
+                            events |= (kBossShattered | kAnomalyComplete);
+                        }
+                    } else {
+                        ++enemiesDestroyed_; ++combo_; maxCombo_ = std::max(maxCombo_, combo_); comboTimer_ = 3.3f;
+                        bonusScore_ += (tgt.kind == Kind::Interceptor ? 260 : 200);
+                        if (tgt.kind == Kind::Interceptor) orbs_ += 3;
+                        addSurgeCharge(0.18f, events);
+                        hitstopTimer_ = reducedMotion_ ? 0.0f : 0.024f;
+                        shake_ = reducedMotion_ ? 0.0f : 0.35f;
+                        events |= kEnemyKill;
+                    }
+                    break;
+                }
+            }
+            continue;
+        }
+        if (it.kind == Kind::EnemyBolt) {
+            it.z += (effSpeed_ * 1.48f) * dt;
+            it.scale = 1.0f;
+            if (std::fabs(it.z) < 0.85f && std::fabs(it.x - px_) < 0.95f && std::fabs(it.y - py_) < 0.95f && invulnTimer_ <= 0.0f) {
+                if (surgeTimer_ > 0.0f || dashTimer_ > 0.0f) {
+                    it.dead = true; bonusScore_ += 100; events |= kEmpDeflect;
+                } else if (shieldCharges_ > 0) {
+                    --shieldCharges_; ++shieldSaves_; invulnTimer_ = 0.65f; it.dead = true;
+                    shake_ = reducedMotion_ ? 0.0f : 0.75f; events |= kShieldBreak;
+                } else {
+                    alive_ = false; phase_ = Phase::GameOver; shake_ = reducedMotion_ ? 0.0f : 1.15f;
+                    if (score() > bestScore_) { bestScore_ = score(); isNewBest_ = true; }
+                    events |= kDied; break;
+                }
+            }
+            continue;
+        }
         it.z += effSpeed_ * dt; it.spawnAge += dt; it.scale = std::min(1.0f, 0.15f + it.spawnAge * 3.6f);
         if (it.kind == Kind::PhaseGate && it.z < -6.0f) it.active = std::sin(t_ * 4.5f + it.sweepPhase) > -0.15f;
         else if (it.kind == Kind::Sweeper) it.x = it.baseX + std::sin(t_ * 3.2f + it.sweepPhase) * 0.72f;
         else if (it.kind == Kind::LaserGate) { it.aux = std::clamp((it.z + 45.0f) / 30.0f, 0.0f, 1.0f); it.active = it.aux > 0.35f; }
+        else if (it.kind == Kind::HunterDrone) {
+            if (it.z < -26.0f) {
+                it.x += (px_ - it.x) * std::min(1.0f, dt * 1.6f);
+                it.aux = std::clamp((it.z + 60.0f) / 34.0f, 0.0f, 1.0f);
+            } else {
+                it.z += effSpeed_ * 0.22f * dt;
+                it.aux = 1.0f;
+            }
+        } else if (it.kind == Kind::RailTurret) {
+            if (it.z > -54.0f && it.z < -22.0f && it.aux < 2.0f) {
+                it.aux += dt * 2.2f;
+                if (it.aux >= 1.0f && it.aux < 2.0f) {
+                    it.aux = 2.5f;
+                    spawnedBolts.push_back({nextId_++, Kind::EnemyBolt, it.x, it.y, it.z + 1.2f, it.x, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, it.surface, true, false, false});
+                }
+            }
+        } else if (it.kind == Kind::Interceptor) {
+            it.x = std::clamp(it.baseX + std::sin(t_ * 3.8f + it.sweepPhase) * 1.45f, -kLane, kLane);
+            it.rotY = std::cos(t_ * 3.8f + it.sweepPhase) * 0.4f;
+        }
         else if (it.kind != Kind::Block) { it.rotY += dt * 2.8f; if (it.kind == Kind::HyperRing) it.aux = std::fmod(t_ * 3.0f, 6.283185f); }
         if (it.dead) continue;
 
@@ -1011,6 +1163,7 @@ unsigned Game::step(float rawDt) {
         }
     }
 
+    for (const Item& b : spawnedBolts) items_.push_back(b);
     compactItems();
     if (score() > bestScore_) { bestScore_ = score(); isNewBest_ = true; }
     const int milestone = score() / 850;
@@ -1067,6 +1220,11 @@ int Game::packHudState() {
     packedHud_[60] = splitGateActive_ ? 1.0f : 0.0f;
     packedHud_[61] = splitGateZ_;
     packedHud_[62] = static_cast<float>(bossCoresHit_);
+    packedHud_[63] = lockProgress_;
+    packedHud_[64] = lockTargetX_;
+    packedHud_[65] = lockTargetY_;
+    packedHud_[66] = lockTargetZ_;
+    packedHud_[67] = overchargeTimer_;
     return kHudStateCount;
 }
 

@@ -32,12 +32,12 @@ dist: test bench wasm
 
 itch: dist
 	@mkdir -p dist/release
-	@cd dist && python3 -c "import os,zipfile; zf=zipfile.ZipFile('release/quantum-shift-v8.0-itch.zip','w',zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r,f)) for r,_,fs in os.walk('.') if not r.startswith('./release') for f in fs if f!='.nojekyll']; zf.close()"
-	@echo "Built itch.io root-index HTML5 zip: dist/release/quantum-shift-v8.0-itch.zip"
+	@cd dist && python3 -c "import os,zipfile; zf=zipfile.ZipFile('release/quantum-shift-itch.zip','w',zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r,f)) for r,_,fs in os.walk('.') if not r.startswith('./release') for f in fs if f!='.nojekyll']; zf.close()"
+	@echo "Built itch.io root-index HTML5 zip: dist/release/quantum-shift-itch.zip"
 
 release: dist
 	@mkdir -p dist/release
-	@tar -czf dist/release/quantum-shift-v8.0-apex.tar.gz -C dist .nojekyll _headers index.html manifest.webmanifest sw.js assets css js
+	@tar -czf dist/release/quantum-shift-web.tar.gz -C dist .nojekyll _headers index.html manifest.webmanifest sw.js assets css js
 
 serve:
 	python3 -m http.server 8000

@@ -74,6 +74,8 @@ EMSCRIPTEN_KEEPALIVE int qgs_inst_block_count() { return game.instBlockCount(); 
 EMSCRIPTEN_KEEPALIVE int qgs_inst_laser_count() { return game.instLaserCount(); }
 EMSCRIPTEN_KEEPALIVE int qgs_inst_orb_count() { return game.instOrbCount(); }
 EMSCRIPTEN_KEEPALIVE int qgs_inst_ring_count() { return game.instRingCount(); }
+EMSCRIPTEN_KEEPALIVE int qgs_inst_enemy_count() { return game.instEnemyCount(); }
+EMSCRIPTEN_KEEPALIVE int qgs_inst_bolt_count() { return game.instBoltCount(); }
 EMSCRIPTEN_KEEPALIVE const float* qgs_inst_block_mat_ptr() { return game.instBlockMatrices(); }
 EMSCRIPTEN_KEEPALIVE const float* qgs_inst_block_col_ptr() { return game.instBlockColors(); }
 EMSCRIPTEN_KEEPALIVE const float* qgs_inst_laser_mat_ptr() { return game.instLaserMatrices(); }
@@ -81,6 +83,10 @@ EMSCRIPTEN_KEEPALIVE const float* qgs_inst_laser_col_ptr() { return game.instLas
 EMSCRIPTEN_KEEPALIVE const float* qgs_inst_orb_mat_ptr() { return game.instOrbMatrices(); }
 EMSCRIPTEN_KEEPALIVE const float* qgs_inst_orb_col_ptr() { return game.instOrbColors(); }
 EMSCRIPTEN_KEEPALIVE const float* qgs_inst_ring_mat_ptr() { return game.instRingMatrices(); }
+EMSCRIPTEN_KEEPALIVE const float* qgs_inst_enemy_mat_ptr() { return game.instEnemyMatrices(); }
+EMSCRIPTEN_KEEPALIVE const float* qgs_inst_enemy_col_ptr() { return game.instEnemyColors(); }
+EMSCRIPTEN_KEEPALIVE const float* qgs_inst_bolt_mat_ptr() { return game.instBoltMatrices(); }
+EMSCRIPTEN_KEEPALIVE const float* qgs_inst_bolt_col_ptr() { return game.instBoltColors(); }
 
 EMSCRIPTEN_KEEPALIVE int qgs_phase() { return static_cast<int>(game.phase()); }
 EMSCRIPTEN_KEEPALIVE int qgs_alive() { return game.alive() ? 1 : 0; }

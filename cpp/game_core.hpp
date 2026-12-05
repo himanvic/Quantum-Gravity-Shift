@@ -10,7 +10,7 @@ constexpr float kLane = 2.0f;
 constexpr float kHeight = 4.0f;
 constexpr float kSpawnZ = -96.0f;
 constexpr int kItemStride = 10;
-constexpr int kHudStateCount = 63;
+constexpr int kHudStateCount = 68;
 constexpr int kSectorCount = 4;
 constexpr float kSectorLength = 650.0f;
 constexpr int kFxStride = 6;
@@ -26,7 +26,8 @@ constexpr int kMaxReplayEvents = 512;
 enum class Kind : int {
     Block = 0, Orb = 1, Shield = 2, SlowMo = 3, Magnet = 4,
     PhaseGate = 5, Sweeper = 6, PhaseDash = 7, DoubleScore = 8,
-    LaserGate = 9, HyperRing = 10, SurgeCell = 11, BossCore = 12
+    LaserGate = 9, HyperRing = 10, SurgeCell = 11, BossCore = 12,
+    HunterDrone = 13, RailTurret = 14, Interceptor = 15, EnemyBolt = 16, PlayerBolt = 17
 };
 
 enum class Phase : int { Menu = 0, Playing = 1, Paused = 2, GameOver = 3, Countdown = 4 };
@@ -63,7 +64,10 @@ enum Event : unsigned {
     kRouteRisk        = 1u << 26,
     kRouteSafe        = 1u << 27,
     kBossCoreHit      = 1u << 28,
-    kBossShattered    = 1u << 29
+    kBossShattered    = 1u << 29,
+    kLockOn           = 1u << 30,
+    kEnemyKill        = 1u << 0,
+    kEmpDeflect       = 1u << 1
 };
 
 enum FxType : int { FxBurst = 1, FxShockwave = 2, FxRingPass = 3, FxSmash = 4, FxNearMiss = 5 };
@@ -200,6 +204,8 @@ public:
     int instLaserCount() const { return instLaserCount_; }
     int instOrbCount() const { return instOrbCount_; }
     int instRingCount() const { return instRingCount_; }
+    int instEnemyCount() const { return instEnemyCount_; }
+    int instBoltCount() const { return instBoltCount_; }
     const float* instBlockMatrices() const { return blockMat_.data(); }
     const float* instBlockColors() const { return blockCol_.data(); }
     const float* instLaserMatrices() const { return laserMat_.data(); }
@@ -207,6 +213,10 @@ public:
     const float* instOrbMatrices() const { return orbMat_.data(); }
     const float* instOrbColors() const { return orbCol_.data(); }
     const float* instRingMatrices() const { return ringMat_.data(); }
+    const float* instEnemyMatrices() const { return enemyMat_.data(); }
+    const float* instEnemyColors() const { return enemyCol_.data(); }
+    const float* instBoltMatrices() const { return boltMat_.data(); }
+    const float* instBoltColors() const { return boltCol_.data(); }
 
     const float* particlePosData() const { return particles_.posOut; }
     const float* particleColData() const { return particles_.colOut; }
@@ -247,6 +257,8 @@ public:
     int blackHolesCleared() const { return blackHolesCleared_; }
     int bossesCleared() const { return bossesCleared_; }
     int bossCoresHit() const { return bossCoresHit_; }
+    int enemiesDestroyed() const { return enemiesDestroyed_; }
+    int empDeflects() const { return empDeflects_; }
     std::uint32_t tickCount() const { return tickCount_; }
     float runTime() const { return t_; }
     float distanceMeters() const { return dist_; }
@@ -303,7 +315,11 @@ public:
     const std::vector<Item>& items() const { return items_; }
 
     static bool isHazardKind(Kind k) {
-        return k == Kind::Block || k == Kind::PhaseGate || k == Kind::Sweeper || k == Kind::LaserGate;
+        return k == Kind::Block || k == Kind::PhaseGate || k == Kind::Sweeper || k == Kind::LaserGate ||
+               k == Kind::HunterDrone || k == Kind::RailTurret || k == Kind::Interceptor || k == Kind::EnemyBolt;
+    }
+    static bool isEnemyKind(Kind k) {
+        return k == Kind::HunterDrone || k == Kind::RailTurret || k == Kind::Interceptor;
     }
 
 private:
@@ -352,7 +368,12 @@ private:
     std::array<float, kMaxInstPerType * 16> orbMat_{};
     std::array<float, kMaxInstPerType * 3> orbCol_{};
     std::array<float, kMaxInstPerType * 16> ringMat_{};
+    std::array<float, kMaxInstPerType * 16> enemyMat_{};
+    std::array<float, kMaxInstPerType * 3> enemyCol_{};
+    std::array<float, kMaxInstPerType * 16> boltMat_{};
+    std::array<float, kMaxInstPerType * 3> boltCol_{};
     int instBlockCount_ = 0, instLaserCount_ = 0, instOrbCount_ = 0, instRingCount_ = 0;
+    int instEnemyCount_ = 0, instBoltCount_ = 0;
 
     Phase phase_ = Phase::Menu;
     GameMode mode_ = GameMode::Endless;
@@ -410,6 +431,11 @@ private:
     int orbs_ = 0, bonusScore_ = 0, combo_ = 0, maxCombo_ = 0, bestScore_ = 0;
     int nearMisses_ = 0, shieldSaves_ = 0, flipsCount_ = 0, ringsPassed_ = 0, surgeCount_ = 0;
     int wormholesCleared_ = 0, blackHolesCleared_ = 0, bossesCleared_ = 0, bossCoresHit_ = 0;
+    int enemiesDestroyed_ = 0, empDeflects_ = 0;
+    int lockTargetId_ = 0;
+    float lockProgress_ = 0.0f, lockTargetX_ = 0.0f, lockTargetY_ = 0.0f, lockTargetZ_ = -120.0f;
+    float fireCooldown_ = 0.0f, overchargeTimer_ = 0.0f, bossFireTimer_ = 0.0f;
+    bool pendingEmpPulse_ = false;
     int shieldCharges_ = 0;
     int nextId_ = 1, lane_ = 1, surface_ = 0, safeLane_ = 1, safeSurface_ = 0;
     int biomeIndex_ = 0, lastMilestone_ = 0;

@@ -30,6 +30,7 @@ export const TRAIL_COSTS = [0, 60, 120];
 export const KIND = {
   BLOCK: 0, ORB: 1, SHIELD: 2, SLOWMO: 3, MAGNET: 4, PHASE_GATE: 5,
   SWEEPER: 6, PHASE_DASH: 7, DOUBLE_SCORE: 8, LASER_GATE: 9, HYPER_RING: 10, SURGE_CELL: 11, BOSS_CORE: 12,
+  HUNTER_DRONE: 13, RAIL_TURRET: 14, INTERCEPTOR: 15, ENEMY_BOLT: 16, PLAYER_BOLT: 17,
 };
 
 export const PHASE = { MENU: 0, PLAYING: 1, PAUSED: 2, GAMEOVER: 3, COUNTDOWN: 4 };
@@ -52,6 +53,9 @@ export const EV = {
   ROUTE_SAFE: 1 << 27,
   BOSS_CORE_HIT: 1 << 28,
   BOSS_SHATTERED: 1 << 29,
+  LOCK_ON: 1 << 30,
+  ENEMY_KILL: 1 << 0,
+  EMP_DEFLECT: 1 << 1,
 };
 
 export const SECTORS = [
@@ -74,7 +78,7 @@ export const H = 4;
 export const LANE = 2;
 export const SPAWN_Z = -96;
 export const ITEM_STRIDE = 10;
-export const HUD_STRIDE = 63;
+export const HUD_STRIDE = 68;
 export const MAX_PARTICLES = 800;
 export const MAX_STREAKS = 224;
 export const MAX_DEBRIS = 64;
@@ -88,7 +92,8 @@ export const TIER_CONFIG = [
   { dprCap: 2.0,  maxPixels: 3686400, particles: 800, streaks: 224, bloomBase: 0.50 }, // ULTRA (~3.7 MP)
 ];
 
-export const isHazardKind = (k) => k === KIND.BLOCK || k === KIND.PHASE_GATE || k === KIND.SWEEPER || k === KIND.LASER_GATE;
+export const isEnemyKind = (k) => k === KIND.HUNTER_DRONE || k === KIND.RAIL_TURRET || k === KIND.INTERCEPTOR;
+export const isHazardKind = (k) => k === KIND.BLOCK || k === KIND.PHASE_GATE || k === KIND.SWEEPER || k === KIND.LASER_GATE || isEnemyKind(k) || k === KIND.ENEMY_BOLT;
 export const pad = (n) => String(Math.floor(Math.max(0, Number.isFinite(n) ? n : 0))).padStart(4, "0");
 
 export function computeOptimalPixelRatio(width, height, tier, drsScale = 1.0) {

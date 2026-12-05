@@ -1,4 +1,4 @@
-const CACHE_NAME = "quantum-shift-v8.0-nextgen";
+const CACHE_NAME = "quantum-shift-cache-9";
 const ALLOWED_PATHS = new Set([
   "/", "/index.html", "/css/style.css", "/manifest.webmanifest",
   "/js/app.js", "/js/core/constants.js", "/js/core/save-store.js", "/js/core/missions.js", "/js/ui/score-card.js", "/assets/social-preview.jpg",

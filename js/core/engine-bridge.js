@@ -9,7 +9,7 @@ const emptyVfx = {
   dCol: new Float32Array(MAX_DEBRIS * 3),
   dColDirty: false,
 };
-const emptyInstances = { cBlk: 0, cLas: 0, cOrb: 0, cRng: 0 };
+const emptyInstances = { cBlk: 0, cLas: 0, cOrb: 0, cRng: 0, cEnm: 0, cBlt: 0 };
 
 export function createEngineBridge() {
   let wasmCore = null;
@@ -18,7 +18,7 @@ export function createEngineBridge() {
 
   async function ensureFallback() {
     if (!fallback) {
-      const mod = await import("./fallback-core.js?v=8.0");
+      const mod = await import("./fallback-core.js?v=9");
       fallback = new mod.JsFallbackCore();
       fallback.setViewportAspect(pendingAspect);
     }
@@ -29,7 +29,7 @@ export function createEngineBridge() {
     let timer = null;
     try {
       const factoryMod = await Promise.race([
-        import("../qgs_core.js?v=8.0"),
+        import("../qgs_core.js?v=9"),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM timeout")), timeoutMs); }),
       ]);
       const createQGS = factoryMod?.default || window.createQGS;
@@ -38,7 +38,7 @@ export function createEngineBridge() {
         return false;
       }
       const mod = await Promise.race([
-        createQGS({ locateFile: (path) => `./js/${path}?v=8.0` }),
+        createQGS({ locateFile: (path) => `./js/${path}?v=9` }),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("WASM init timeout")), timeoutMs); }),
       ]);
       if (!mod || typeof mod._qgs_step !== "function" || !mod.HEAPF32 || typeof mod._qgs_pack_instances !== "function") {
@@ -60,7 +60,7 @@ export function createEngineBridge() {
   return {
     initWasm,
     async createRivalCore() {
-      const mod = await import("./fallback-core.js?v=8.0");
+      const mod = await import("./fallback-core.js?v=9");
       return new mod.JsFallbackCore();
     },
     isWasm: () => Boolean(wasmCore),
@@ -173,26 +173,37 @@ export function createEngineBridge() {
         const f = wasmCore.HEAPF32;
         const cBlk = wasmCore._qgs_inst_block_count(), cLas = wasmCore._qgs_inst_laser_count();
         const cOrb = wasmCore._qgs_inst_orb_count(), cRng = wasmCore._qgs_inst_ring_count();
+        const cEnm = wasmCore._qgs_inst_enemy_count ? wasmCore._qgs_inst_enemy_count() : 0;
+        const cBlt = wasmCore._qgs_inst_bolt_count ? wasmCore._qgs_inst_bolt_count() : 0;
         const bm = wasmCore._qgs_inst_block_mat_ptr() >> 2, bc = wasmCore._qgs_inst_block_col_ptr() >> 2;
         const lm = wasmCore._qgs_inst_laser_mat_ptr() >> 2, lc = wasmCore._qgs_inst_laser_col_ptr() >> 2;
         const om = wasmCore._qgs_inst_orb_mat_ptr() >> 2, oc = wasmCore._qgs_inst_orb_col_ptr() >> 2;
         const rm = wasmCore._qgs_inst_ring_mat_ptr() >> 2;
+        const em = wasmCore._qgs_inst_enemy_mat_ptr ? (wasmCore._qgs_inst_enemy_mat_ptr() >> 2) : 0;
+        const ec = wasmCore._qgs_inst_enemy_col_ptr ? (wasmCore._qgs_inst_enemy_col_ptr() >> 2) : 0;
+        const tm = wasmCore._qgs_inst_bolt_mat_ptr ? (wasmCore._qgs_inst_bolt_mat_ptr() >> 2) : 0;
+        const tc = wasmCore._qgs_inst_bolt_col_ptr ? (wasmCore._qgs_inst_bolt_col_ptr() >> 2) : 0;
         return {
-          cBlk, cLas, cOrb, cRng,
+          cBlk, cLas, cOrb, cRng, cEnm, cBlt,
           blockMat: f.subarray(bm, bm + cBlk * 16), blockCol: f.subarray(bc, bc + cBlk * 3),
           laserMat: f.subarray(lm, lm + cLas * 16), laserCol: f.subarray(lc, lc + cLas * 3),
           orbMat: f.subarray(om, om + cOrb * 16), orbCol: f.subarray(oc, oc + cOrb * 3),
           ringMat: f.subarray(rm, rm + cRng * 16),
+          enemyMat: f.subarray(em, em + cEnm * 16), enemyCol: f.subarray(ec, ec + cEnm * 3),
+          boltMat: f.subarray(tm, tm + cBlt * 16), boltCol: f.subarray(tc, tc + cBlt * 3),
         };
       }
       if (!fallback) return emptyInstances;
       fallback.packInstances(bendX, bendY);
       return {
         cBlk: fallback.cBlk, cLas: fallback.cLas, cOrb: fallback.cOrb, cRng: fallback.cRng,
+        cEnm: fallback.cEnm || 0, cBlt: fallback.cBlt || 0,
         blockMat: fallback.blockMat.subarray(0, fallback.cBlk * 16), blockCol: fallback.blockCol.subarray(0, fallback.cBlk * 3),
         laserMat: fallback.laserMat.subarray(0, fallback.cLas * 16), laserCol: fallback.laserCol.subarray(0, fallback.cLas * 3),
         orbMat: fallback.orbMat.subarray(0, fallback.cOrb * 16), orbCol: fallback.orbCol.subarray(0, fallback.cOrb * 3),
         ringMat: fallback.ringMat.subarray(0, fallback.cRng * 16),
+        enemyMat: fallback.enemyMat.subarray(0, (fallback.cEnm || 0) * 16), enemyCol: fallback.enemyCol.subarray(0, (fallback.cEnm || 0) * 3),
+        boltMat: fallback.boltMat.subarray(0, (fallback.cBlt || 0) * 16), boltCol: fallback.boltCol.subarray(0, (fallback.cBlt || 0) * 3),
       };
     },
 

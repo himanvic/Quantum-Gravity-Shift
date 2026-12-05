@@ -25,6 +25,7 @@ export function bindControls({ ui, sfx, getPhase, getTouchMode, getSwipeThreshol
   }, { passive: true });
 
   window.addEventListener("pointerdown", (e) => {
+    try { window.focus(); } catch (_) {}
     sfx.init();
     if (!onUi(e)) { sx = e.clientX; sid = e.pointerId; }
   });

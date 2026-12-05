@@ -34,7 +34,7 @@ export async function shareOrDownloadScoreCard({ score, best, orbs, sectorIdx, m
   // Header
   ctx.fillStyle = "#35f0c8";
   ctx.font = "700 22px monospace";
-  ctx.fillText(`QUANTUM SHIFT v8.0 APEX  •  ${MODE_NAMES[mode] || "ENDLESS"} MODE`, 72, 92);
+  ctx.fillText(`QUANTUM SHIFT  •  ${MODE_NAMES[mode] || "ENDLESS"} MODE`, 72, 92);
 
   // Big Score Readout
   ctx.fillStyle = "#ffffff";
@@ -92,7 +92,7 @@ export async function shareOrDownloadScoreCard({ score, best, orbs, sectorIdx, m
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({
         title: `Quantum Shift — Score ${pad(score)}`,
-        text: `I scored ${pad(score)} in Quantum Shift v8.0! Race my live ghost:`,
+        text: `I scored ${pad(score)} in Quantum Shift! Race my live ghost:`,
         url: shareUrl,
         files: [file],
       });

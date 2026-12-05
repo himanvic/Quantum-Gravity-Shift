@@ -47,7 +47,7 @@ export class SoundEngine {
   async initWorklet() {
     if (!this.ctx || !this.ctx.audioWorklet) return;
     try {
-      await this.ctx.audioWorklet.addModule("./js/audio/synth-worklet.js?v=7.1");
+      await this.ctx.audioWorklet.addModule("./js/audio/synth-worklet.js?v=9");
       this.workletNode = new AudioWorkletNode(this.ctx, "quantum-synth-processor", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       this.workletNode.connect(this.masterGain);
       this.workletReady = true;
@@ -103,6 +103,9 @@ export class SoundEngine {
   uiHover() { this.tone(720, 860, 0.032, "sine", 0.035, 0, true); }
   uiClick() { this.tone(480, 760, 0.055, "triangle", 0.08, 0, true); }
   launchSeq() { this.tone(68, 220, 0.95, "sawtooth", 0.14, 0, true); this.tone(140, 520, 1.15, "triangle", 0.12, 0, true); }
+  lockOn(pan = 0) { this.tone(880, 1320, 0.055, "sine", 0.09, pan, true); }
+  enemyKill(pan = 0) { this.tone(260, 58, 0.20, "sawtooth", 0.20, pan, true); this.tone(920, 280, 0.12, "triangle", 0.13, pan, true); }
+  empDeflect(pan = 0) { this.tone(540, 1480, 0.16, "triangle", 0.16, pan, true); this.tone(240, 620, 0.14, "sine", 0.10, -pan * 0.4, true); }
   routeChoice(isRisk) {
     if (isRisk) { this.tone(330, 880, 0.24, "sawtooth", 0.16, -0.35, true); this.tone(660, 1320, 0.26, "triangle", 0.14, -0.2, true); }
     else { this.tone(392, 587, 0.24, "sine", 0.16, 0.35, true); this.tone(523, 784, 0.28, "triangle", 0.12, 0.2, true); }

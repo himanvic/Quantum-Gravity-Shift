@@ -234,11 +234,22 @@ export function createScenePipeline(canvas, box) {
   const instLasers = makeInst(new THREE.BoxGeometry(1.75, 1.55, 0.38), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x881337, transparent: true, opacity: 0.85 }), true);
   const instOrbs = makeInst(new THREE.OctahedronGeometry(0.38, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x664400, roughness: 0.2 }), true);
   const instRings = makeInst(new THREE.TorusGeometry(0.62, 0.09, 10, 24), new THREE.MeshBasicMaterial({ color: ACCENT.hyperRing }), false);
+  const instEnemies = makeInst(new THREE.OctahedronGeometry(0.72, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x7c1d0a, emissiveIntensity: 1.05, metalness: 0.72, roughness: 0.22 }), true);
+  const instBolts = makeInst(new THREE.BoxGeometry(0.18, 0.18, 1.35), new THREE.MeshBasicMaterial({ color: 0xffffff }), true);
+
+  // 3D Target-Lock Diamond Reticle (snaps onto auto-locked enemy/boss core!)
+  const lockReticle = new THREE.Mesh(
+    new THREE.RingGeometry(0.85, 1.02, 4),
+    new THREE.MeshBasicMaterial({ color: 0x00f5d4, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthTest: false })
+  );
+  lockReticle.visible = false;
+  lockReticle.renderOrder = 10;
+  scene.add(lockReticle);
 
   // Async OffscreenCanvas PBR Texture Worker (zero cold-boot main-thread stall!)
   if (typeof Worker !== "undefined") {
     try {
-      const worker = new Worker("./js/render/texture-worker.js?v=7.1");
+      const worker = new Worker("./js/render/texture-worker.js?v=9");
       worker.onmessage = (e) => {
         if (e.data && e.data.ok) {
           tunnelFx.applyBakedTextures(e.data.trackMap, e.data.trackRough);
@@ -332,6 +343,20 @@ export function createScenePipeline(canvas, box) {
     if (packed.cRng > 0) {
       instRings.instanceMatrix.array.set(packed.ringMat);
       instRings.instanceMatrix.needsUpdate = true;
+    }
+    instEnemies.count = packed.cEnm || 0;
+    if (packed.cEnm > 0) {
+      instEnemies.instanceMatrix.array.set(packed.enemyMat);
+      instEnemies.instanceColor.array.set(packed.enemyCol);
+      instEnemies.instanceMatrix.needsUpdate = true;
+      instEnemies.instanceColor.needsUpdate = true;
+    }
+    instBolts.count = packed.cBlt || 0;
+    if (packed.cBlt > 0) {
+      instBolts.instanceMatrix.array.set(packed.boltMat);
+      instBolts.instanceColor.array.set(packed.boltCol);
+      instBolts.instanceMatrix.needsUpdate = true;
+      instBolts.instanceColor.needsUpdate = true;
     }
   }
 

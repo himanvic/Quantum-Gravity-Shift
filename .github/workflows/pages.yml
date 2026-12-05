@@ -1,4 +1,4 @@
-name: Build, Verify & Deploy Quantum Shift v8.0 Apex
+name: Build, Verify & Deploy Quantum Shift
 on:
   push:
     branches: [main]
@@ -24,8 +24,8 @@ jobs:
       - name: Security static audit (zero innerHTML / eval / unsafe-inline)
         run: |
           ! grep -rnE "innerHTML|eval\(|new Function|unsafe-inline" js/ index.html
-      - name: Build WASM SIMD ES6 & production bundle
-        run: make dist
+      - name: Build WASM SIMD ES6, GitHub Pages bundle & itch.io ZIP
+        run: make itch
       - name: Verify production bundle
         run: test -f dist/index.html && test -f dist/.nojekyll && test -f dist/js/qgs_core.wasm && test -f dist/assets/social-preview.jpg
       - name: Headless Playwright Desktop & Mobile Smoke Test
@@ -37,6 +37,11 @@ jobs:
           sleep 1
           node tests/smoke.spec.mjs
           kill $SERVER_PID || true
+      - name: Upload ready-to-publish itch.io HTML5 ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: quantum-shift-itch-zip
+          path: dist/release/quantum-shift-itch.zip
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
