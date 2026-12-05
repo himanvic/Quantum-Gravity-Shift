@@ -9,11 +9,17 @@ namespace qgs {
 constexpr float kLane = 2.0f;
 constexpr float kHeight = 4.0f;
 constexpr float kSpawnZ = -96.0f;
-constexpr int kItemStride = 10;     // [id, kind, x, y, z, rotY, scale, active, aux, surface]
-constexpr int kHudStateCount = 54;  // v4.0 HUD + Portal Gate Z/Open + Warp Intensity
+constexpr int kItemStride = 10;
+constexpr int kHudStateCount = 58;
 constexpr int kFxStride = 6;
 constexpr int kMaxFxEvents = 64;
 constexpr int kBiomeCount = 6;
+
+constexpr int kMaxParticles = 800;
+constexpr int kMaxStreaks = 224;
+constexpr int kMaxDebris = 64;
+constexpr int kMaxInstPerType = 140;
+constexpr int kMaxReplayEvents = 512;
 
 enum class Kind : int {
     Block = 0, Orb = 1, Shield = 2, SlowMo = 3, Magnet = 4,
@@ -25,6 +31,7 @@ enum class Phase : int { Menu = 0, Playing = 1, Paused = 2, GameOver = 3, Countd
 enum class GameMode : int { Endless = 0, Daily = 1, Hyper = 2, Zen = 3 };
 enum class AnomalyType : int { None = 0, Wormhole = 1, BlackHole = 2 };
 enum class AnomalyPhase : int { None = 0, Telegraph = 1, Active = 2, Eject = 3 };
+enum class GauntletType : int { None = 0, LaserSlalom = 1, OrbHelix = 2, DoubleFlipCorridor = 3 };
 
 enum Event : unsigned {
     kOrb              = 1u << 2,
@@ -47,11 +54,21 @@ enum Event : unsigned {
     kSmash            = 1u << 19,
     kAnomalyTelegraph = 1u << 20,
     kAnomalyEnter     = 1u << 21,
-    kAnomalyComplete  = 1u << 22
+    kAnomalyComplete  = 1u << 22,
+    kBossStart        = 1u << 23
 };
 
 enum FxType : int { FxBurst = 1, FxShockwave = 2, FxRingPass = 3, FxSmash = 4, FxNearMiss = 5 };
 enum BufferedAction : int { ActNone = 0, ActFlip = 1, ActLeft = 2, ActRight = 3, ActSurfFloor = 4, ActSurfCeil = 5, ActSurge = 6 };
+
+enum ActionBit : std::uint8_t {
+    BitFlip      = 1u << 0,
+    BitLeft      = 1u << 1,
+    BitRight     = 1u << 2,
+    BitSurfFloor = 1u << 3,
+    BitSurfCeil  = 1u << 4,
+    BitSurge     = 1u << 5
+};
 
 enum AchievementFlag : unsigned {
     AchFirstOrb      = 1u << 0,
@@ -79,7 +96,48 @@ struct alignas(32) Item {
 };
 
 struct GhostSample { float t, x, y, roll; };
+struct ReplayEvent { std::uint32_t tick = 0; std::uint8_t mask = 0; };
 struct FxEvent { int type = 0; float x = 0.0f, y = 0.0f, z = 0.0f; float colorHint = 0.0f, intensity = 1.0f; };
+
+struct alignas(16) SoaParticles {
+    alignas(16) float x[kMaxParticles]{};
+    alignas(16) float y[kMaxParticles]{};
+    alignas(16) float z[kMaxParticles]{};
+    alignas(16) float vx[kMaxParticles]{};
+    alignas(16) float vy[kMaxParticles]{};
+    alignas(16) float vz[kMaxParticles]{};
+    alignas(16) float r[kMaxParticles]{};
+    alignas(16) float g[kMaxParticles]{};
+    alignas(16) float b[kMaxParticles]{};
+    alignas(16) float life[kMaxParticles]{};
+    alignas(16) float posOut[kMaxParticles * 3]{};
+    alignas(16) float colOut[kMaxParticles * 3]{};
+    int cursor = 0;
+};
+
+struct alignas(16) SoaStreaks {
+    alignas(16) float x[kMaxStreaks]{};
+    alignas(16) float y[kMaxStreaks]{};
+    alignas(16) float z[kMaxStreaks]{};
+    alignas(16) float posOut[kMaxStreaks * 3]{};
+};
+
+struct alignas(16) SoaDebris {
+    alignas(16) float x[kMaxDebris]{};
+    alignas(16) float y[kMaxDebris]{};
+    alignas(16) float z[kMaxDebris]{};
+    alignas(16) float vx[kMaxDebris]{};
+    alignas(16) float vy[kMaxDebris]{};
+    alignas(16) float vz[kMaxDebris]{};
+    alignas(16) float rx[kMaxDebris]{};
+    alignas(16) float ry[kMaxDebris]{};
+    alignas(16) float rz[kMaxDebris]{};
+    alignas(16) float life[kMaxDebris]{};
+    alignas(16) float matrices[kMaxDebris * 16]{};
+    alignas(16) float colors[kMaxDebris * 3]{};
+    int cursor = 0;
+    bool colorDirty = false;
+};
 
 class Game {
 public:
@@ -118,11 +176,43 @@ public:
 
     void clearGhost();
     void loadGhostFromPacked(const float* data, int count);
+    void clearReplayLog();
+    void loadReplayFromPacked(const std::uint32_t* ticks, const std::uint8_t* masks, int count);
+    void setReplayPlayback(bool enabled);
+    int recordedReplayCount() const { return static_cast<int>(recordedReplay_.size()); }
+    int packRecordedReplay(std::uint32_t* ticksOut, std::uint8_t* masksOut, int cap) const;
+
+    void emitParticle(float x, float y, float z, float vx, float vy, float vz, std::uint32_t hex);
+    void burstParticles(float x, float y, float z, int count, std::uint32_t hex, float speed);
+    void spawnShatter(float x, float y, float z, int count, std::uint32_t hex, float speed = 9.0f);
+    void stepVfxSimd(float dt, float flow, bool blackHolePull, float warpInt, int activeParticles, int activeStreaks);
+
+    void packInstancedMatrices(float bendX, float bendY);
+    int instBlockCount() const { return instBlockCount_; }
+    int instLaserCount() const { return instLaserCount_; }
+    int instOrbCount() const { return instOrbCount_; }
+    int instRingCount() const { return instRingCount_; }
+    const float* instBlockMatrices() const { return blockMat_.data(); }
+    const float* instBlockColors() const { return blockCol_.data(); }
+    const float* instLaserMatrices() const { return laserMat_.data(); }
+    const float* instLaserColors() const { return laserCol_.data(); }
+    const float* instOrbMatrices() const { return orbMat_.data(); }
+    const float* instOrbColors() const { return orbCol_.data(); }
+    const float* instRingMatrices() const { return ringMat_.data(); }
+
+    const float* particlePosData() const { return particles_.posOut; }
+    const float* particleColData() const { return particles_.colOut; }
+    const float* streakPosData() const { return streaks_.posOut; }
+    const float* debrisMatrixData() const { return debris_.matrices; }
+    const float* debrisColorData() const { return debris_.colors; }
+    bool consumeDebrisColorDirty() { bool d = debris_.colorDirty; debris_.colorDirty = false; return d; }
 
     Phase phase() const { return phase_; }
     GameMode gameMode() const { return mode_; }
     AnomalyType anomalyType() const { return anomalyType_; }
     AnomalyPhase anomalyPhase() const { return anomalyPhase_; }
+    GauntletType gauntletType() const { return gauntletType_; }
+    bool singularityBossActive() const { return singularityBossActive_; }
     float tunnelRoundness() const { return tunnelRoundness_; }
     float tunnelBendX() const { return tunnelBendX_; }
     float tunnelBendY() const { return tunnelBendY_; }
@@ -147,6 +237,8 @@ public:
     int surgeCount() const { return surgeCount_; }
     int wormholesCleared() const { return wormholesCleared_; }
     int blackHolesCleared() const { return blackHolesCleared_; }
+    int bossesCleared() const { return bossesCleared_; }
+    std::uint32_t tickCount() const { return tickCount_; }
     float runTime() const { return t_; }
     float distanceMeters() const { return dist_; }
     unsigned achievementMask() const { return achMask_; }
@@ -176,6 +268,8 @@ public:
     bool isNewBest() const { return isNewBest_; }
     int recommendedTier() const { return recommendedTier_; }
     float dynamicResScale() const { return dynamicResScale_; }
+    float bloomScale() const { return bloomScale_; }
+    float thermalLoad() const { return thermalLoad_; }
     float avgFrameMs() const { return avgFrameMs_; }
     int score() const;
 
@@ -199,11 +293,14 @@ public:
     }
 
 private:
+    void initStreaksAndDebris();
     void spawnRow(float z);
     void compactItems();
     void runAutopilot();
     void consumeBufferedInput();
     void applyImmediateAction(int act);
+    void recordActionBit(std::uint8_t bit);
+    void consumeReplayForTick();
     void updateAnomaly(float dt, unsigned& events);
     void updateBiomeAndCamera(float dt, float flow);
     void updateGhost(float dt);
@@ -211,15 +308,37 @@ private:
     void pushFx(int type, float x, float y, float z, float colorHint, float intensity = 1.0f);
     void addSurgeCharge(float amount, unsigned& events);
     float computeBaseFov() const;
+    static void writeMatrix4(float* dst, float tx, float ty, float tz, float rx, float ry, float rz, float sx, float sy, float sz);
+    static void writeHexRgb(float* dst, std::uint32_t hex, float mult = 1.0f);
 
     std::mt19937 rng_;
+    std::mt19937 vfxRng_;
     std::vector<Item> items_;
     std::vector<float> packedItems_;
     std::vector<GhostSample> ghostSamples_;
+    std::vector<ReplayEvent> recordedReplay_;
+    std::vector<ReplayEvent> playbackReplay_;
+    std::size_t playbackCursor_ = 0;
+    bool replayPlayback_ = false;
+    std::uint32_t tickCount_ = 0;
+
     std::array<float, kHudStateCount> packedHud_{};
     std::array<FxEvent, kMaxFxEvents> fxQueue_{};
     std::array<float, kMaxFxEvents * kFxStride> packedFx_{};
     int fxCount_ = 0;
+
+    SoaParticles particles_{};
+    SoaStreaks streaks_{};
+    SoaDebris debris_{};
+
+    std::array<float, kMaxInstPerType * 16> blockMat_{};
+    std::array<float, kMaxInstPerType * 3> blockCol_{};
+    std::array<float, kMaxInstPerType * 16> laserMat_{};
+    std::array<float, kMaxInstPerType * 3> laserCol_{};
+    std::array<float, kMaxInstPerType * 16> orbMat_{};
+    std::array<float, kMaxInstPerType * 3> orbCol_{};
+    std::array<float, kMaxInstPerType * 16> ringMat_{};
+    int instBlockCount_ = 0, instLaserCount_ = 0, instOrbCount_ = 0, instRingCount_ = 0;
 
     Phase phase_ = Phase::Menu;
     GameMode mode_ = GameMode::Endless;
@@ -227,19 +346,29 @@ private:
     int recommendedTier_ = 2;
     bool autoQuality_ = true;
     float dynamicResScale_ = 1.0f;
+    float bloomScale_ = 0.5f;
+    float thermalLoad_ = 0.0f;
+
+    std::array<float, 30> thermalBuckets_{};
+    int thermalIdx_ = 0;
+    int thermalSamples_ = 0;
+    float thermalAccumMs_ = 0.0f;
+    float thermalBucketTime_ = 0.0f;
 
     int shieldLvl_ = 0, slowLvl_ = 0, magLvl_ = 0, surgeLvl_ = 0;
     float swipeThreshold_ = 34.0f;
     bool reducedMotion_ = false, portrait_ = false;
     float viewportAspect_ = 16.0f / 9.0f;
 
-    // v4.0 Fast-Smooth Mid-Run Portal & Anomaly state (clean menu, auto-trigger in-game)
     AnomalyType anomalyType_ = AnomalyType::None;
     AnomalyPhase anomalyPhase_ = AnomalyPhase::None;
+    GauntletType gauntletType_ = GauntletType::None;
+    bool singularityBossActive_ = false;
     float anomalyTimer_ = 0.0f;
     float anomalyDuration_ = 9.5f;
     int nextAnomalyScore_ = 500;
     int anomalyIndex_ = 0;
+    int blackHoleCount_ = 0;
     float tunnelRoundness_ = 0.0f;
     float tunnelBendX_ = 0.0f, tunnelBendY_ = 0.0f, tunnelTwist_ = 0.0f;
     float portalGateZ_ = -120.0f;
@@ -266,7 +395,7 @@ private:
 
     int orbs_ = 0, bonusScore_ = 0, combo_ = 0, maxCombo_ = 0, bestScore_ = 0;
     int nearMisses_ = 0, shieldSaves_ = 0, flipsCount_ = 0, ringsPassed_ = 0, surgeCount_ = 0;
-    int wormholesCleared_ = 0, blackHolesCleared_ = 0;
+    int wormholesCleared_ = 0, blackHolesCleared_ = 0, bossesCleared_ = 0;
     int shieldCharges_ = 0;
     int nextId_ = 1, lane_ = 1, surface_ = 0, safeLane_ = 1, safeSurface_ = 0;
     int biomeIndex_ = 0, lastMilestone_ = 0;

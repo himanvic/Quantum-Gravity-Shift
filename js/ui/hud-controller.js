@@ -1,0 +1,223 @@
+import { ACHIEVEMENTS, CHASSIS_COSTS, I18N, PHASE, Platform, TRAIL_COSTS, pad } from "../core/constants.js";
+import { SaveStore } from "../core/save-store.js";
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = String(text);
+  return node;
+}
+
+export function createHudController({ sfx, engine, pipeline }) {
+  const ui = {
+    score: $("uiScore"), high: $("uiHigh"), orbs: $("uiBank"), speed: $("uiSpeed"),
+    lblScore: $("lblScore"), lblBest: $("lblBest"), lblBank: $("lblBank"), lblSpeed: $("lblSpeed"),
+    overlay: $("modalOverlay"), optsOverlay: $("optsOverlay"),
+    tag: $("modalTag"), title: $("modalTitle"), desc: $("modalDesc"), start: $("startBtn"), shareSeedBtn: $("shareSeedBtn"),
+    modeStrip: $("modeStrip"), powerupGuide: $("powerupGuide"),
+    cleanViewBtn: $("cleanViewBtn"), fsBtn: $("fsBtn"),
+    mute: $("muteBtn"), iconSoundOn: $("iconSoundOn"), iconSoundOff: $("iconSoundOff"), soundStateLabel: $("soundStateLabel"),
+    volumeSlider: $("volumeSlider"), volPercent: $("volPercent"), sfxToggleBtn: $("sfxToggleBtn"), synthMusicBtn: $("synthMusicBtn"),
+    optsBtn: $("optsBtn"), closeOptsBtn: $("closeOptsBtn"), pause: $("pauseBtn"),
+    badgeSurge: $("badgeSurge"), surgeLabel: $("surgeLabel"), barSurge: $("barSurge"),
+    badgeShield: $("badgeShield"), shieldLabel: $("shieldLabel"),
+    badgeSlowMo: $("badgeSlowMo"), barSlowMo: $("barSlowMo"),
+    badgeMagnet: $("badgeMagnet"), barMagnet: $("barMagnet"),
+    badgeDash: $("badgeDash"), barDash: $("barDash"),
+    badgeDouble: $("badgeDouble"), barDouble: $("barDouble"),
+    comboBadge: $("comboBadge"), comboText: $("comboText"),
+    slowmoTint: $("slowmoTint"), dashTint: $("dashTint"), surgeTint: $("surgeTint"),
+    anomalyTint: $("anomalyTint"), anomalyFlash: $("anomalyFlash"),
+    anomalyBanner: $("anomalyBanner"), anomalyLabel: $("anomalyLabel"), anomalyBar: $("anomalyBar"),
+    countdown: $("countdownBanner"), callout: $("floatingCallout"),
+    touchZones: $("touchZones"), dpadOverlay: $("dpadOverlay"),
+    btnDpadLeft: $("btnDpadLeft"), btnDpadRight: $("btnDpadRight"), btnDpadFlip: $("btnDpadFlip"),
+    surgeFab: $("surgeFab"), telemetryPill: $("telemetryPill"),
+    arcHud: $("arcHud"), arcSpeedPath: $("arcSpeedPath"), arcSurgePath: $("arcSurgePath"), arcMach: $("arcMach"), arcSub: $("arcSub"),
+    flipHint: $("flipHintKey"), laneHint: $("laneHintKey"), surgeHint: $("surgeHintKey"),
+    flipHintDesc: $("flipHintDesc"), laneHintDesc: $("laneHintDesc"), surgeHintDesc: $("surgeHintDesc"),
+    upgradeBankVal: $("upgradeBankVal"), skinsBankVal: $("skinsBankVal"),
+    lvlShield: $("lvlShield"), buyShieldBtn: $("buyShieldBtn"),
+    lvlSlow: $("lvlSlow"), buySlowBtn: $("buySlowBtn"),
+    lvlMag: $("lvlMag"), buyMagBtn: $("buyMagBtn"),
+    lvlSurge: $("lvlSurge"), buySurgeBtn: $("buySurgeBtn"),
+    chassisPills: $("chassisPills"), trailPills: $("trailPills"),
+    achGrid: $("achGrid"), lifeStats: $("lifeStats"), historyList: $("historyList"),
+    langPills: $("langPills"), tierPills: $("tierPills"), touchModePills: $("touchModePills"),
+    drsToggleBtn: $("drsToggleBtn"), ghostToggleBtn: $("ghostToggleBtn"),
+    motionToggleBtn: $("motionToggleBtn"), telemetryToggleBtn: $("telemetryToggleBtn"),
+    swipeSlider: $("swipeSlider"), swipeVal: $("swipeVal"),
+  };
+
+  let calloutTimer = 0;
+
+  const getLangPack = () => I18N[SaveStore.get().lang] || I18N.en;
+
+  function triggerCallout(text, color = "#35f0c8") {
+    ui.callout.textContent = text;
+    ui.callout.style.color = color;
+    ui.callout.classList.remove("show");
+    void ui.callout.offsetWidth;
+    ui.callout.classList.add("show");
+    clearTimeout(calloutTimer);
+    calloutTimer = setTimeout(() => ui.callout.classList.remove("show"), 1050);
+  }
+
+  function flashAnomaly(reducedMotion) {
+    if (reducedMotion) return;
+    ui.anomalyFlash.classList.add("flash");
+    requestAnimationFrame(() => requestAnimationFrame(() => ui.anomalyFlash.classList.remove("flash")));
+  }
+
+  // Safe DOM-based modal updater (DOM-only safe nodes)
+  function showModal(tag, title, descContent, btnText, keepGuide = true, showShare = false) {
+    ui.tag.textContent = tag;
+    ui.title.textContent = title;
+    if (typeof descContent === "string") {
+      ui.desc.textContent = descContent;
+    } else if (descContent instanceof Node) {
+      ui.desc.replaceChildren(descContent);
+    }
+    ui.start.textContent = btnText;
+    ui.powerupGuide.classList.toggle("hidden", !keepGuide);
+    ui.shareSeedBtn.classList.toggle("hidden", !showShare);
+    ui.overlay.classList.remove("hidden");
+    document.body.classList.remove("clean-lobby");
+  }
+
+  function buildGameOverSummary(finalScore, finalOrbs, bestVal, isRecord) {
+    const frag = document.createDocumentFragment();
+    frag.append(
+      document.createTextNode("Score "), el("strong", "", pad(finalScore)),
+      document.createTextNode("  •  Orbs "), el("strong", "", `+${finalOrbs}`),
+      document.createTextNode("  •  Best "), el("strong", "", pad(bestVal))
+    );
+    if (isRecord) {
+      frag.append(document.createElement("br"), el("strong", "record-badge", "NEW PERSONAL RECORD"));
+    }
+    return frag;
+  }
+
+  function applyLanguage(currentPhase) {
+    const t = getLangPack();
+    ui.lblScore.textContent = t.score; ui.lblBest.textContent = t.best;
+    ui.lblBank.textContent = t.bank; ui.lblSpeed.textContent = t.speed;
+    ui.flipHintDesc.textContent = t.flipDesc; ui.laneHintDesc.textContent = t.laneDesc; ui.surgeHintDesc.textContent = t.surgeDesc;
+    if (currentPhase === PHASE.MENU) { ui.desc.textContent = t.desc; ui.start.textContent = t.play; }
+    for (const b of ui.langPills.querySelectorAll(".opt-pill")) b.classList.toggle("active", b.dataset.lang === SaveStore.get().lang);
+  }
+
+  function syncSoundUI() {
+    const on = !sfx.muted && sfx.volume > 0;
+    ui.iconSoundOn.classList.toggle("hidden", !on); ui.iconSoundOff.classList.toggle("hidden", on);
+    ui.soundStateLabel.textContent = on ? "ON" : "OFF"; ui.mute.setAttribute("aria-pressed", String(!on));
+    ui.volumeSlider.value = String(Math.round(sfx.volume * 100)); ui.volPercent.textContent = `${Math.round(sfx.volume * 100)}%`;
+    ui.sfxToggleBtn.classList.toggle("active", sfx.sfxEnabled); ui.sfxToggleBtn.textContent = `SFX: ${sfx.sfxEnabled ? "ON" : "OFF"}`;
+    ui.synthMusicBtn.classList.toggle("active", sfx.pulseEnabled); ui.synthMusicBtn.textContent = `SYNTH: ${sfx.pulseEnabled ? "ON" : "OFF"}`;
+  }
+
+  function refreshProgressionUI() {
+    const s = SaveStore.get();
+    ui.high.textContent = pad(s.bestScore); ui.orbs.textContent = String(s.orbBank);
+    ui.upgradeBankVal.textContent = String(s.orbBank); ui.skinsBankVal.textContent = String(s.orbBank);
+    const cfg = [["shield", ui.lvlShield, ui.buyShieldBtn, 50], ["slow", ui.lvlSlow, ui.buySlowBtn, 40], ["mag", ui.lvlMag, ui.buyMagBtn, 40], ["surge", ui.lvlSurge, ui.buySurgeBtn, 50]];
+    for (const [k, lbl, btn, base] of cfg) {
+      const lv = s.upgrades[k] || 0, cost = base * (lv + 1);
+      lbl.textContent = `Lv.${lv}/5`; btn.textContent = lv >= 5 ? "MAX" : String(cost); btn.disabled = lv >= 5 || s.orbBank < cost;
+    }
+    const chLabels = ["OCTA", "DELTA", "VORTEX"], trLabels = ["MINT", "SOLAR", "PRISM"];
+    for (const b of ui.chassisPills.querySelectorAll(".opt-pill")) {
+      const idx = Number(b.dataset.chassis), owned = s.unlockedChassis[idx];
+      b.textContent = owned ? chLabels[idx] : `${chLabels[idx]} (${CHASSIS_COSTS[idx]})`;
+      b.classList.toggle("active", s.chassis === idx);
+    }
+    for (const b of ui.trailPills.querySelectorAll(".opt-pill")) {
+      const idx = Number(b.dataset.trail), owned = s.unlockedTrails[idx];
+      b.textContent = owned ? trLabels[idx] : `${trLabels[idx]} (${TRAIL_COSTS[idx]})`;
+      b.classList.toggle("active", s.trail === idx);
+    }
+
+    // Achievements (DOM-safe)
+    const achNodes = ACHIEVEMENTS.map((a) => el("div", `ach-chip ${(s.achievements & a.mask) ? "unlocked" : ""}`, a.label));
+    ui.achGrid.replaceChildren(...achNodes);
+
+    // Lifetime stats (DOM-safe)
+    const statsData = [
+      ["RUNS", s.lifetime.runs], ["ORBS", s.lifetime.orbs],
+      ["RINGS", s.lifetime.rings || 0], ["NEAR MISS", s.lifetime.nearMisses],
+    ];
+    const statNodes = statsData.map(([lbl, val]) => {
+      const box = el("div", "life-box");
+      box.append(el("span", "", lbl), el("strong", "", val));
+      return box;
+    });
+    ui.lifeStats.replaceChildren(...statNodes);
+
+    // Run history (DOM-safe)
+    if (s.history.length) {
+      const rows = s.history.map((r) => {
+        const row = el("div", "hist-row");
+        row.append(el("span", "", `${r.mode} • ${r.ts}`), el("strong", "", `${pad(r.score)} (+${r.orbs})`));
+        return row;
+      });
+      ui.historyList.replaceChildren(...rows);
+    } else {
+      ui.historyList.replaceChildren(el("div", "hist-empty", "No runs recorded yet."));
+    }
+  }
+
+  function syncTouchUI(touchMode) {
+    ui.touchZones.classList.toggle("hidden", !(Platform.isMobile && touchMode === 1));
+    ui.dpadOverlay.classList.toggle("hidden", touchMode !== 2);
+    if (Platform.isMobile) {
+      ui.flipHint.textContent = touchMode === 2 ? "D-PAD FLIP" : touchMode === 1 ? "RIGHT TAP" : "TAP SCREEN";
+      ui.laneHint.textContent = touchMode === 2 ? "D-PAD ← →" : touchMode === 1 ? "LEFT TAP" : "SWIPE ← →";
+      ui.surgeHint.textContent = "⚡ SURGE BTN";
+    } else {
+      ui.flipHint.textContent = touchMode === 2 ? "D-PAD / SPACE" : touchMode === 1 ? "RIGHT / SPACE" : "SPACE / TAP";
+      ui.laneHint.textContent = touchMode === 2 ? "D-PAD / ← →" : touchMode === 1 ? "LEFT / ← →" : "← → / SWIPE";
+      ui.surgeHint.textContent = "E / SHIFT";
+    }
+    for (const btn of ui.touchModePills.querySelectorAll(".opt-pill")) btn.classList.toggle("active", Number(btn.dataset.mode) === touchMode);
+  }
+
+  function syncTierPills(tier) {
+    for (const btn of ui.tierPills.querySelectorAll(".opt-pill")) btn.classList.toggle("active", Number(btn.dataset.tier) === tier);
+  }
+
+  function syncDrsAndTelemetryUI() {
+    const s = SaveStore.get();
+    ui.drsToggleBtn.classList.toggle("active", s.autoDrs);
+    ui.drsToggleBtn.textContent = s.autoDrs ? "DYNAMIC RES: ON" : "DYNAMIC RES: OFF";
+    engine.setAutoQuality(s.autoDrs);
+    ui.telemetryToggleBtn.classList.toggle("active", s.showTelemetry);
+    ui.telemetryToggleBtn.textContent = s.showTelemetry ? "HUD TELEMETRY: ON" : "HUD TELEMETRY: OFF";
+    ui.telemetryPill.classList.toggle("hidden", !s.showTelemetry);
+  }
+
+  function syncGhostUI() {
+    const s = SaveStore.get();
+    ui.ghostToggleBtn.classList.toggle("active", s.ghostEnabled);
+    ui.ghostToggleBtn.textContent = s.ghostEnabled ? "BEST RUN GHOST: ON" : "BEST RUN GHOST: OFF";
+    if (s.ghostEnabled && s.bestGhost.length >= 2) engine.loadGhost(s.bestGhost);
+    else engine.clearGhost();
+  }
+
+  function updateTelemetry(avgMs, thermalLoad) {
+    if (!SaveStore.get().showTelemetry) return;
+    const fps = Math.round(1000 / Math.max(4, avgMs));
+    const eng = engine.isWasm() ? "WASM SIMD" : "JS v6";
+    const dpr = pipeline.getAppliedPr().toFixed(2);
+    const drs = Math.round(pipeline.getAppliedDrs() * 100);
+    const th = thermalLoad > 0.35 ? " • THRM" : "";
+    ui.telemetryPill.textContent = `${fps} FPS • ${eng} • DPR ${dpr} • DRS ${drs}%${th}`;
+  }
+
+  return {
+    ui, getLangPack, triggerCallout, flashAnomaly, showModal, buildGameOverSummary,
+    applyLanguage, syncSoundUI, refreshProgressionUI, syncTouchUI, syncTierPills,
+    syncDrsAndTelemetryUI, syncGhostUI, updateTelemetry,
+  };
+}

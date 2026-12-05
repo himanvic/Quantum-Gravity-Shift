@@ -1,4 +1,4 @@
-name: Build and Deploy to GitHub Pages
+name: Build, Verify & Deploy Quantum Shift v6.0
 on:
   push:
     branches: [main]
@@ -16,10 +16,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: mymindstorm/setup-emsdk@v14
-      - run: make bench
-      - run: make dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: C++20 -Werror unit tests & <1.5us/tick benchmark gate
+        run: make test && make bench
+      - name: Security static audit (zero innerHTML / eval / unsafe-inline)
+        run: |
+          ! grep -rnE "innerHTML|eval\(|new Function|unsafe-inline" js/ index.html
+      - name: Build WASM SIMD ES6 & production bundle
+        run: make dist
       - name: Verify production bundle
         run: test -f dist/index.html && test -f dist/.nojekyll && test -f dist/js/qgs_core.wasm
+      - name: Headless Playwright Desktop & Mobile Smoke Test
+        run: |
+          npx --yes playwright install chromium
+          python3 -m http.server 8080 -d dist &
+          SERVER_PID=$!
+          sleep 1
+          node tests/smoke.spec.mjs
+          kill $SERVER_PID || true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

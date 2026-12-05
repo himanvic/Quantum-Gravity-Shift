@@ -1,7 +1,7 @@
 {
-  "name": "Quantum Shift v3",
+  "name": "Quantum Shift v6.0",
   "short_name": "Quantum Shift",
-  "description": "High-speed 3D gravity-flipping arcade runner with Wormhole & Black Hole breaches, powered by C++20 / WASM SIMD and Three.js r187.",
+  "description": "High-speed 3D gravity-flipping arcade runner powered by C++20/WASM SIMD, Half-Res Kawase Bloom, and AudioWorklet DSP.",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",
