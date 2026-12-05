@@ -657,11 +657,11 @@ void Game::spawnRow(float z) {
         else if (t_ > 12.0f && i == 0 && r < 0.24f) k = Kind::Sweeper;
         else if (t_ > 8.0f && i == blocks - 1 && r < 0.28f) k = Kind::PhaseGate;
         else if (t_ > 15.0f && i == 1 && r < 0.22f) k = Kind::LaserGate;
-        // Sector-Paced Active AI Enemies (zero enemies during first 12s tutorial window)
-        if (t_ > 12.0f && !inWormhole && !singularityBossActive_ && i == 0) {
-            if (sectorIndex_ == 0 && r > 0.72f) k = Kind::HunterDrone;
-            else if (sectorIndex_ == 1 && r > 0.62f) k = (r > 0.80f) ? Kind::RailTurret : Kind::HunterDrone;
-            else if (sectorIndex_ >= 2 && r > 0.56f) k = (r > 0.78f) ? Kind::Interceptor : (r > 0.66f ? Kind::RailTurret : Kind::HunterDrone);
+        // Sector-Paced Active AI Enemies (starts at 4s so players engage drones immediately)
+        if (t_ > 4.0f && !inWormhole && !singularityBossActive_ && i == 0) {
+            if (sectorIndex_ == 0 && r > 0.45f) k = Kind::HunterDrone;
+            else if (sectorIndex_ == 1 && r > 0.40f) k = (r > 0.70f) ? Kind::RailTurret : Kind::HunterDrone;
+            else if (sectorIndex_ >= 2 && r > 0.35f) k = (r > 0.70f) ? Kind::Interceptor : (r > 0.52f ? Kind::RailTurret : Kind::HunterDrone);
         }
         items_.push_back({nextId_++, k, bx, y, z, bx, 0.0f, 0.1f, 0.0f, phaseVal, 0.0f, cells[i][1], true, false, false});
     }

@@ -418,14 +418,35 @@ export function createScenePipeline(canvas, box) {
     new THREE.MeshBasicMaterial({ color: ACCENT.hyperRing }),
     false,
   );
+  const droneShape = new THREE.Shape();
+  droneShape.moveTo(0, 0.95);
+  droneShape.lineTo(0.28, 0.2);
+  droneShape.lineTo(1.15, -0.35);
+  droneShape.lineTo(0.95, -0.72);
+  droneShape.lineTo(0.26, -0.45);
+  droneShape.lineTo(0, -0.78);
+  droneShape.lineTo(-0.26, -0.45);
+  droneShape.lineTo(-0.95, -0.72);
+  droneShape.lineTo(-1.15, -0.35);
+  droneShape.lineTo(-0.28, 0.2);
+  droneShape.closePath();
+  const droneGeo = new THREE.ExtrudeGeometry(droneShape, {
+    depth: 0.26,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 1,
+  });
+  droneGeo.center();
+  droneGeo.rotateX(Math.PI / 2);
   const instEnemies = makeInst(
-    new THREE.OctahedronGeometry(0.72, 0),
+    droneGeo,
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x7c1d0a,
-      emissiveIntensity: 1.05,
-      metalness: 0.72,
-      roughness: 0.22,
+      emissive: 0xb91c1c,
+      emissiveIntensity: 1.25,
+      metalness: 0.65,
+      roughness: 0.2,
     }),
     true,
   );
